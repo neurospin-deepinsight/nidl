@@ -11,8 +11,17 @@ from typing import Union
 
 import numpy as np
 import torch
+import torch.nn.functional as func
 
 from ....transforms import TypeTransformInput, VolumeTransform
+
+# numpy padding modes with a torch equivalent (torch.nn.functional.pad)
+_NUMPY_TO_TORCH_PAD = {
+    "constant": "constant",
+    "edge": "replicate",
+    "reflect": "reflect",
+    "wrap": "circular",
+}
 
 
 class CropOrPad(VolumeTransform):
@@ -108,6 +117,10 @@ class CropOrPad(VolumeTransform):
         data = data[tuple(crop_bounding_box)]
 
         # Then pad
+        if isinstance(data, torch.Tensor) and self._torch_padding(
+            data.shape[-3:], pad_widths[-3:]
+        ):
+            return self._pad_torch(data, pad_widths)
         is_tensor = False
         if isinstance(data, torch.Tensor):
             # convert to numpy for padding
@@ -125,3 +138,33 @@ class CropOrPad(VolumeTransform):
             data = torch.as_tensor(data, dtype=dtype, device=device)
 
         return data
+
+    def _torch_padding(self, shape, pad_widths) -> bool:
+        """Whether a tensor can be padded with torch on its device (no copy to
+        numpy), with the same result as `np.pad`: padding mode with a torch
+        equivalent, a single constant value, and for 'reflect'/'wrap' pads
+        smaller than the dimension (torch limit; numpy repeats them)."""
+        if self.padding_mode not in _NUMPY_TO_TORCH_PAD:
+            return False
+        if self.padding_mode == "constant":
+            return isinstance(self.constant_values, (int, float))
+        if self.padding_mode in ("reflect", "wrap"):
+            return all(max(p) < n for p, n in zip(pad_widths, shape))
+        return True
+
+    def _pad_torch(self, data: torch.Tensor, pad_widths) -> torch.Tensor:
+        """Pad a tensor on its device, same output as `np.pad`."""
+        if all(p == (0, 0) for p in pad_widths):
+            return data
+        # torch.nn.functional.pad takes the last dimension first and, for
+        # non-constant modes, a (N, C, D, H, W) input
+        flat = [v for p in reversed(pad_widths[-3:]) for v in p]
+        mode = _NUMPY_TO_TORCH_PAD[self.padding_mode]
+        x = data.reshape(1, -1, *data.shape[-3:])
+        if mode == "constant":
+            x = func.pad(x, flat, mode=mode, value=float(self.constant_values))
+        else:
+            dtype = x.dtype
+            padded = x if x.is_floating_point() else x.float()
+            x = func.pad(padded, flat, mode=mode).to(dtype)
+        return x.reshape(*data.shape[:-3], *x.shape[-3:])
