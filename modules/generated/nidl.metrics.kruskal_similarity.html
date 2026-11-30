@@ -9,7 +9,7 @@
 <meta property="og:site_name" content="Nidl" />
 <meta property="og:image" content="https://neurospin-deepinsight.github.io/nidl/_static/nidl-logo.png" />
 <meta property="og:image:alt" content="Nidl" />
-<link rel="search" title="Search" href="../../search.html"><link rel="next" title="Glossary" href="../../glossary.html"><link rel="prev" title="nidl.metrics.procrustes_r2" href="nidl.metrics.procrustes_r2.html">
+<link rel="search" title="Search" href="../../search.html"><link rel="next" title="nidl.utils: Learning rate schedulers" href="../lr_schedulers.html"><link rel="prev" title="nidl.metrics.procrustes_r2" href="nidl.metrics.procrustes_r2.html">
         <link rel="prefetch" href="../../_static/nidl-transparent.png" as="image">
 
     <link rel="shortcut icon" href="../../_static/favicon.ico"><!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
@@ -386,6 +386,11 @@
 <li class="toctree-l3 current current-page"><a class="current reference internal" href="#">nidl.metrics.kruskal_similarity</a></li>
 </ul>
 </li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../lr_schedulers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">nidl.utils</span></code>: Learning rate schedulers</a><input aria-label="Toggle navigation of nidl.utils: Learning rate schedulers" class="toctree-checkbox" id="toctree-checkbox-13" name="toctree-checkbox-13" role="switch" type="checkbox"/><label for="toctree-checkbox-13"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="nidl.utils.LinearWarmupCosineAnnealingLR.html">nidl.utils.LinearWarmupCosineAnnealingLR</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nidl.utils.LinearWarmupStableDecayLR.html">nidl.utils.LinearWarmupStableDecayLR</a></li>
+</ul>
+</li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../../glossary.html">Glossary</a></li>
@@ -451,7 +456,7 @@ function signature, and not how to use it. Please refer to the
 <h1>nidl.metrics.kruskal_similarity<a class="headerlink" href="#nidl-metrics-kruskal-similarity" title="Link to this heading">¶</a></h1>
 <dl class="py function">
 <dt class="sig sig-object py" id="nidl.metrics.kruskal_similarity">
-<span class="sig-prename descclassname"><span class="pre">nidl.metrics.</span></span><span class="sig-name descname"><span class="pre">kruskal_similarity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Y</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spherical</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/02736cb/nidl/metrics/ssl.py#L522"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.metrics.kruskal_similarity" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">nidl.metrics.</span></span><span class="sig-name descname"><span class="pre">kruskal_similarity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Y</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spherical</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/32955b1/nidl/metrics/ssl.py#L522"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.metrics.kruskal_similarity" title="Link to this definition">¶</a></dt>
 <dd><p>Kruskal similarity between two point clouds / embeddings.</p>
 <p>Computes the pairwise Euclidean distances or cosine similarities of both
 point clouds. Returns the R^2 score of the upper triangular portion of both
@@ -490,12 +495,12 @@ kruskal_similarity(X, Y) != kruskal_similarity(Y, X) in general.</p>
       <footer>
         
         <div class="related-pages">
-          <a class="next-page" href="../../glossary.html">
+          <a class="next-page" href="../lr_schedulers.html">
               <div class="page-info">
                 <div class="context">
                   <span>Next</span>
                 </div>
-                <div class="title">Glossary</div>
+                <div class="title"><code class="xref py py-mod docutils literal notranslate"><span class="pre">nidl.utils</span></code>: Learning rate schedulers</div>
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>

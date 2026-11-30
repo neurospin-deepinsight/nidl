@@ -6,7 +6,7 @@
 
 Computation times
 =================
-**61:44.478** total execution time for 10 files **from all galleries**:
+**74:19.195** total execution time for 10 files **from all galleries**:
 
 .. container::
 
@@ -33,32 +33,32 @@ Computation times
      - Time
      - Mem (MB)
    * - :ref:`sphx_glr_auto_examples_plot_dcl_vs_simclr.py` (``../examples/plot_dcl_vs_simclr.py``)
-     - 41:55.953
-     - 1250.6
+     - 44:10.162
+     - 1249.5
    * - :ref:`sphx_glr_auto_examples_plot_metrics_callback.py` (``../examples/plot_metrics_callback.py``)
-     - 04:53.939
-     - 2397.5
-   * - :ref:`sphx_glr_auto_examples_plot_yaware_openbhb.py` (``../examples/plot_yaware_openbhb.py``)
-     - 03:21.422
-     - 124.8
-   * - :ref:`sphx_glr_auto_examples_plot_barlowtwins_openbhb.py` (``../examples/plot_barlowtwins_openbhb.py``)
-     - 03:15.538
-     - 125.0
-   * - :ref:`sphx_glr_auto_examples_plot_model_probing.py` (``../examples/plot_model_probing.py``)
-     - 02:37.914
-     - 232.6
+     - 07:09.219
+     - 2377.4
    * - :ref:`sphx_glr_auto_examples_plot_ijepa_medmnist.py` (``../examples/plot_ijepa_medmnist.py``)
-     - 02:31.974
-     - 786.8
+     - 06:38.103
+     - 665.2
+   * - :ref:`sphx_glr_auto_examples_plot_yaware_openbhb.py` (``../examples/plot_yaware_openbhb.py``)
+     - 04:18.049
+     - 124.1
+   * - :ref:`sphx_glr_auto_examples_plot_barlowtwins_openbhb.py` (``../examples/plot_barlowtwins_openbhb.py``)
+     - 04:09.380
+     - 124.4
+   * - :ref:`sphx_glr_auto_examples_plot_model_probing.py` (``../examples/plot_model_probing.py``)
+     - 03:41.033
+     - 231.6
    * - :ref:`sphx_glr_auto_examples_plot_openbhb.py` (``../examples/plot_openbhb.py``)
-     - 01:42.554
-     - 1430.8
+     - 02:29.239
+     - 1433.5
    * - :ref:`sphx_glr_auto_examples_plot_openbhb_hydra.py` (``../examples/plot_openbhb_hydra.py``)
-     - 00:51.722
-     - 177.5
+     - 01:06.118
+     - 181.5
    * - :ref:`sphx_glr_auto_examples_plot_simclr_mnist.py` (``../examples/plot_simclr_mnist.py``)
-     - 00:33.461
-     - 137.4
+     - 00:37.892
+     - 136.7
    * - :ref:`sphx_glr_auto_examples_plot_comm_openmind.py` (``../examples/plot_comm_openmind.py``)
      - 00:00.000
      - 0.0

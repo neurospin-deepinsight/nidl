@@ -576,7 +576,7 @@ for annotated data in downstream tasks.
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 33.461 seconds)
+   **Total running time of the script:** (0 minutes 37.892 seconds)
 
 **Estimated memory usage:**  137 MB
 
