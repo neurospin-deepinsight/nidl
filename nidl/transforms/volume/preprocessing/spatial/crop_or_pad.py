@@ -37,11 +37,11 @@ class CropOrPad(VolumeTransform):
         dimensions.
 
     padding_mode : str in {'edge', 'maximum', 'constant', 'mean', 'median', \
-        'minimum', 'reflect', 'symmetric'}
+        'minimum', 'reflect', 'symmetric'}, default='constant'
         Possible modes for padding. See more infos in the `Numpy documentation
         <https://numpy.org/doc/stable/reference/generated/numpy.pad.html>`_.
         
-    constant_values: float or tuple[float, float, float]
+    constant_values: float or tuple[float, float, float], default=0.0
         The values to set the padded values for each
         axis if the padding mode is 'constant'.
 
@@ -118,9 +118,11 @@ class CropOrPad(VolumeTransform):
 
         # Then pad
         if isinstance(data, torch.Tensor) and self._torch_padding(
-            data.shape[-3:], pad_widths[-3:]
+            data, pad_widths
         ):
+            # If possible using torch
             return self._pad_torch(data, pad_widths)
+        # Numpy path
         is_tensor = False
         if isinstance(data, torch.Tensor):
             # convert to numpy for padding
@@ -139,32 +141,37 @@ class CropOrPad(VolumeTransform):
 
         return data
 
-    def _torch_padding(self, shape, pad_widths) -> bool:
+    def _torch_padding(self, data: torch.Tensor, pad_widths) -> bool:
         """Whether a tensor can be padded with torch on its device (no copy to
         numpy), with the same result as `np.pad`: padding mode with a torch
-        equivalent, a single constant value, and for 'reflect'/'wrap' pads
-        smaller than the dimension (torch limit; numpy repeats them)."""
+        equivalent, a single constant value, no bool tensor (unsupported by
+        torch), and for 'reflect'/'wrap' pads smaller than the dimension
+        (torch limit; numpy repeats them)."""
         if self.padding_mode not in _NUMPY_TO_TORCH_PAD:
             return False
         if self.padding_mode == "constant":
             return isinstance(self.constant_values, (int, float))
+        if data.dtype == torch.bool:
+            return False
         if self.padding_mode in ("reflect", "wrap"):
-            return all(max(p) < n for p, n in zip(pad_widths, shape))
+            return all(
+                max(p) < n for p, n in zip(pad_widths, data.shape, strict=True)
+            )
         return True
 
     def _pad_torch(self, data: torch.Tensor, pad_widths) -> torch.Tensor:
-        """Pad a tensor on its device, same output as `np.pad`."""
-        if all(p == (0, 0) for p in pad_widths):
-            return data
+        """Pad a tensor on its device, same output as `np.pad` (a new tensor,
+        no float cast: exact for integers)."""
         # torch.nn.functional.pad takes the last dimension first and, for
         # non-constant modes, a (N, C, D, H, W) input
         flat = [v for p in reversed(pad_widths[-3:]) for v in p]
-        mode = _NUMPY_TO_TORCH_PAD[self.padding_mode]
-        x = data.reshape(1, -1, *data.shape[-3:])
-        if mode == "constant":
-            x = func.pad(x, flat, mode=mode, value=float(self.constant_values))
-        else:
-            dtype = x.dtype
-            padded = x if x.is_floating_point() else x.float()
-            x = func.pad(padded, flat, mode=mode).to(dtype)
+        kwargs = {}
+        if self.padding_mode == "constant":
+            kwargs["value"] = self.constant_values
+        x = func.pad(
+            data.reshape(1, -1, *data.shape[-3:]),
+            flat,
+            mode=_NUMPY_TO_TORCH_PAD[self.padding_mode],
+            **kwargs,
+        )
         return x.reshape(*data.shape[:-3], *x.shape[-3:])
