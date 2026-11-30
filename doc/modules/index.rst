@@ -18,3 +18,4 @@ the :ref:`user guide <user_guide>` for more information and usage examples.
    datasets.rst
    callbacks.rst
    metrics.rst
+   lr_schedulers.rst
