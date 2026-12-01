@@ -11,8 +11,17 @@ from typing import Union
 
 import numpy as np
 import torch
+import torch.nn.functional as func
 
 from ....transforms import TypeTransformInput, VolumeTransform
+
+# numpy padding modes with a torch equivalent (torch.nn.functional.pad)
+_NUMPY_TO_TORCH_PAD = {
+    "constant": "constant",
+    "edge": "replicate",
+    "reflect": "reflect",
+    "wrap": "circular",
+}
 
 
 class CropOrPad(VolumeTransform):
@@ -28,11 +37,11 @@ class CropOrPad(VolumeTransform):
         dimensions.
 
     padding_mode : str in {'edge', 'maximum', 'constant', 'mean', 'median', \
-        'minimum', 'reflect', 'symmetric'}
+        'minimum', 'reflect', 'symmetric'}, default='constant'
         Possible modes for padding. See more infos in the `Numpy documentation
         <https://numpy.org/doc/stable/reference/generated/numpy.pad.html>`_.
         
-    constant_values: float or tuple[float, float, float]
+    constant_values: float or tuple[float, float, float], default=0.0
         The values to set the padded values for each
         axis if the padding mode is 'constant'.
 
@@ -108,20 +117,60 @@ class CropOrPad(VolumeTransform):
         data = data[tuple(crop_bounding_box)]
 
         # Then pad
-        is_tensor = False
-        if isinstance(data, torch.Tensor):
-            # convert to numpy for padding
-            is_tensor = True
-            dtype, device = data.dtype, data.device
-            data = data.detach().cpu().numpy()
+        if isinstance(data, torch.Tensor) and self._torch_padding(
+            data, pad_widths
+        ):
+            # Torch path
+            return self._pad_torch(data, pad_widths)
+        else:
+            # Numpy path
+            is_tensor = isinstance(data, torch.Tensor)
+            if is_tensor:
+                # convert to numpy for padding
+                dtype, device = data.dtype, data.device
+                data = data.detach().cpu().numpy()
 
-        kwargs_pad = {}
+            kwargs_pad = {}
+            if self.padding_mode == "constant":
+                kwargs_pad.update(constant_values=self.constant_values)
+
+            data = np.pad(
+                data, pad_widths, mode=self.padding_mode, **kwargs_pad
+            )
+
+            if is_tensor:
+                data = torch.as_tensor(data, dtype=dtype, device=device)
+
+            return data
+
+    def _torch_padding(self, data: torch.Tensor, pad_widths) -> bool:
+        """Whether a tensor can be padded with torch on its device,
+        with the same result as `np.pad`."""
+        if self.padding_mode not in _NUMPY_TO_TORCH_PAD:
+            return False
         if self.padding_mode == "constant":
-            kwargs_pad.update(constant_values=self.constant_values)
+            return isinstance(self.constant_values, (int, float))
+        if data.dtype == torch.bool:
+            # torch does not support bool tensors for non-constant padding
+            return False
+        if self.padding_mode in ("reflect", "wrap"):
+            # torch does not support padding larger than the dimension in
+            # these cases
+            return all(
+                max(p) < n for p, n in zip(pad_widths, data.shape, strict=True)
+            )
+        return True
 
-        data = np.pad(data, pad_widths, mode=self.padding_mode, **kwargs_pad)
-
-        if is_tensor:
-            data = torch.as_tensor(data, dtype=dtype, device=device)
-
-        return data
+    def _pad_torch(self, data: torch.Tensor, pad_widths) -> torch.Tensor:
+        """Pad a tensor on its device, same output as `np.pad`."""
+        # torch.nn.functional.pad takes the last dimension first
+        flat = [v for p in reversed(pad_widths[-3:]) for v in p]
+        kwargs = {}
+        if self.padding_mode == "constant":
+            kwargs["value"] = self.constant_values
+        # non-constant modes need a channel axis in front of (D, H, W)
+        x = data.unsqueeze(0) if data.ndim == 3 else data
+        x = func.pad(
+            x, flat, mode=_NUMPY_TO_TORCH_PAD[self.padding_mode], **kwargs
+        )
+        return x.squeeze(0) if data.ndim == 3 else x
