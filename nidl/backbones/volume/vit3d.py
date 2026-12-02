@@ -224,7 +224,9 @@ class VisionTransformer3D(nn.Module):
         Whether to accept inputs whose spatial size differs from
         ``img_size``. If ``True``, patch position embeddings are resized on
         the fly (with trilinear interpolation, or rebuilt exactly if
-        ``pos_embed="sincos"``).
+        ``pos_embed="sincos"``). The spatial size of each input volume must
+        still be divisible by ``patch_size``; this is checked at every
+        forward pass.
     pos_embed : {"learned", "sincos", "none"}, default="learned"
         Absolute positional embedding mode.
     drop_rate : float, default=0.0
@@ -468,8 +470,21 @@ class VisionTransformer3D(nn.Module):
         """
         Compute the patch grid shape ``[H', W', D']`` for an input of
         shape ``(B, C, H, W, D)``.
+
+        The spatial shape ``(H, W, D)`` is checked against the patch size
+        on every call, so each input volume is validated, not only the
+        ``img_size`` given at construction. This matters when
+        ``dynamic_img_size=True``, where volumes of different shapes can be
+        passed to the model.
+
+        Raises
+        ------
+        ValueError
+            If one spatial dimension of the input volume is not divisible
+            by the patch size.
         """
         patch_size = self.patch_embed.patch_size
+        _assert_divisible(tuple(x.shape[-3:]), patch_size)
         return [s // p for s, p in zip(x.shape[-3:], patch_size, strict=True)]
 
     def _resize_pos_embed(self, grid: Sequence[int]) -> Optional[Tensor]:

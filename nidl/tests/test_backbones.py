@@ -12,7 +12,9 @@ import torch
 
 from nidl.backbones.volume import (
     AlexNet,
+    MoEParams,
     VisionTransformer3D,
+    VisionTransformer3DMoE,
     densenet121,
     resnet18,
     resnet18_trunc,
@@ -158,6 +160,16 @@ class TestVisionTransformer3D(unittest.TestCase):
         with self.assertRaises(ValueError):
             vit(torch.rand(2, 1, 16, 16, 16))
 
+    def test_should_raise_when_size_not_divisible(self):
+        """ With dynamic_img_size, every input size is checked against the
+        patch size, not only the size given at construction.
+        """
+        vit = self.make_vit(dynamic_img_size=True)
+        x = torch.rand(2, 1, 32, 32, 40)
+
+        with self.assertRaises(ValueError):
+            vit(x)
+
     def test_resize_pos_embed(self):
         """ Class token is not resized
         """
@@ -165,6 +177,76 @@ class TestVisionTransformer3D(unittest.TestCase):
         pos = vit._resize_pos_embed((3, 1, 2))
         self.assertEqual(pos.shape, (1, 1 + 6, self.dim))
         self.assertTrue(torch.equal(pos[:, 0], vit.pos_embed[:, 0]))
+
+
+class TestVisionTransformer3DMoE(unittest.TestCase):
+    """ Test the outputs of the 3D MoE ViT, with and without MoE scores.
+    """
+    def setUp(self):
+        torch.manual_seed(0)
+        self.dim = 12
+        self.n_patches = 8  # 2x2x2 patches of 4^3
+        self.x = torch.rand(2, 1, 8, 8, 8)
+
+    def make_vit(self):
+        """ Tiny MoE ViT with one MoE block, built for 8^3 inputs.
+        """
+        moe_params = MoEParams(
+            dim=self.dim,
+            n_shared_experts=1,
+            n_routed_experts=2,
+            n_activated_experts=1,
+            moe_inter_dim=4,
+            moe_layer_indices=(0,),
+        )
+        return VisionTransformer3DMoE(
+            img_size=(8, 8, 8),
+            patch_size=(4, 4, 4),
+            embed_dim=self.dim,
+            depth=1,
+            num_heads=2,
+            use_moe=True,
+            moe_params=moe_params,
+        ).eval()
+
+    def test_forward_features_should_return_only_tokens_by_default(self):
+        """ Like a timm ViT, ``forward_features`` returns the tokens only.
+        """
+        vit = self.make_vit()
+
+        out = vit.forward_features(self.x)
+
+        self.assertEqual(out.shape, (2, self.n_patches, self.dim))
+
+    def test_forward_features_should_return_moe_scores_when_asked(self):
+        """ With ``return_moe_scores=True``, the router scores (one entry
+        per block) are returned along with the tokens.
+        """
+        vit = self.make_vit()
+
+        _, moe_scores = vit.forward_features(self.x, return_moe_scores=True)
+
+        self.assertEqual(len(moe_scores), 1)
+
+    def test_forward_should_return_only_tokens_by_default(self):
+        """ ``forward`` returns the tokens only (no pooling, no head).
+        """
+        vit = self.make_vit()
+
+        out = vit(self.x)
+
+        self.assertEqual(out.shape, (2, self.n_patches, self.dim))
+
+    def test_forward_should_return_moe_scores_when_asked(self):
+        """ With ``return_moe_scores=True``, the router scores (one entry
+        per block) are returned along with the tokens.
+        """
+        vit = self.make_vit()
+
+        _, moe_scores = vit(self.x, return_moe_scores=True)
+
+        self.assertEqual(len(moe_scores), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

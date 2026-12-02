@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Optional
 
@@ -41,51 +40,14 @@ def trunc_normal_(
         return tensor
 
 
-def apply_masks(
-    x: torch.Tensor, masks: Sequence[torch.Tensor], concat: bool = True
-):
-    """Gathers, per mask in `masks`, the tokens of `x` indexed by that mask,
-    then concatenates the results along the batch dimension.
-
-    Parameters
-    ----------
-    x : (B, N, D) tensor of tokens.
-    masks : list of (B, K) LongTensors, each containing indices in [0, N)
-        of the tokens to keep for that particular mask.
-
-    Returns
-    -------
-    (B * len(masks), K, D) tensor if concat, else a list of (B, K, D) tensors.
-    """
-    all_x = []
-    for m in masks:
-        batch_idx = torch.arange(x.size(0), device=x.device).unsqueeze(1)
-        all_x.append(x[batch_idx, m])
-    if not concat:
-        return all_x
-    return torch.cat(all_x, dim=0)
-
-
-def repeat_interleave_batch(
-    x: torch.Tensor, B: int, repeat: int
-) -> torch.Tensor:
-    """[g0_0..g0_{B-1}, g1_0..g1_{B-1}, ...] (N=len(x)//B groups of size B)
-    -> each group repeated `repeat` times, concatenated group-by-group."""
-    N = len(x) // B
-    return torch.cat(
-        [
-            torch.cat([x[i * B : (i + 1) * B] for _ in range(repeat)], dim=0)
-            for i in range(N)
-        ],
-        dim=0,
-    )
-
-
 class PatchEmbed3D(nn.Module):
-    """Tokenizes a (B, C, H, W, D) volume into non-overlapping 3D patches
-    ("tubelets") with a single strided Conv3d -- this is what makes I-JEPA
-    (and V-JEPA2) trivially extensible to 3D: only this module and the mask
-    geometry need to become 3D-aware."""
+    """Split a volume into non-overlapping 3D patches and embed each of them.
+
+    An input of shape ``(B, C, H, W, D)`` gives tokens of shape
+    ``(B, N, E)``, with ``N`` the number of patches and ``E`` the embedding
+    dimension. Patches are ordered with the last axis (``D``) varying
+    fastest.
+    """
 
     def __init__(
         self, patch_size=(12, 12, 12), in_chans: int = 1, embed_dim: int = 768
@@ -143,8 +105,7 @@ class Gate(nn.Module):
     top-k, and maintains a per-expert *bias* (not a gradient-based auxiliary
     load-balancing loss) that is nudged after every step by
     `moe_bias_update` below so that under-used experts become more likely to
-    be picked next step -- the "aux-loss-free" trick from DeepSeek-V3,
-    reused as-is by Neuro-JEPA."""
+    be picked next step -- the "aux-loss-free" trick from DeepSeek-V3."""
 
     def __init__(
         self,
@@ -326,7 +287,7 @@ class MoEParams:
     bias_clip: float = 0.3
     bias_update_rate: float = 1e-4
     # Layer indices (0-indexed) that use MoE; the rest use a plain dense MLP.
-    # Matches the official base config: every other block from 1 to 11.
+    # By default, every other block from 1 to 11.
     moe_layer_indices: tuple[int, ...] = (1, 3, 5, 7, 9, 11)
 
 
@@ -347,10 +308,18 @@ def rotate_queries_or_keys(x: torch.Tensor, pos: torch.Tensor) -> torch.Tensor:
 
 
 class RoPEAttention(nn.Module):
-    """3D rotary-position self-attention: query/key channels are split into
-    a depth-group / height-group / width-group and each group is rotated by
-    the token's position along that axis. It lets the encoder
-    work on 3D volumes without any additive absolute positional embedding.
+    """Self-attention with 3D rotary position embeddings (RoPE).
+
+    The query and key channels are split into three groups, one per spatial
+    axis, and each group is rotated according to the position of the token
+    along that axis. No positional embedding has to be added to the tokens.
+
+    Notes
+    -----
+    On non-cubic patch grids (different number of patches along H, W and D),
+    the positional embedding loses part of the spatial information: patches
+    get wrong positions. This behavior comes from the original Neuro-JEPA
+    code.
     """
 
     def __init__(
@@ -360,7 +329,6 @@ class RoPEAttention(nn.Module):
         qkv_bias=True,
         attn_drop=0.0,
         proj_drop=0.0,
-        grid_size=16,
     ):
         super().__init__()
         self.num_heads = num_heads
@@ -372,9 +340,9 @@ class RoPEAttention(nn.Module):
         self.d_dim = self.h_dim = self.w_dim = int(
             2 * ((self.head_dim // 3) // 2)
         )
-        self.grid_size = grid_size
 
     def _separate_positions(self, ids, H, W):
+        """Convert flat patch indices into positions along each axis."""
         tokens_per_frame = H * W
         frame_ids = ids // tokens_per_frame
         rem = ids - tokens_per_frame * frame_ids
@@ -385,12 +353,30 @@ class RoPEAttention(nn.Module):
     def forward(
         self,
         x,
-        mask=None,
-        attn_mask=None,
+        pos_ids=None,
         D_patches=None,
         H_patches=None,
         W_patches=None,
     ):
+        """
+        Apply self-attention to a sequence of patch tokens.
+
+        Parameters
+        ----------
+        x : torch.Tensor
+            Tokens of shape ``(B, N, E)``.
+        pos_ids : torch.Tensor or None, default=None
+            Index of each token in the flattened patch grid, of shape
+            ``(B, N)``. Needed when ``x`` contains only some of the patches.
+            If ``None``, ``x`` must contain all the patches, in order.
+        D_patches, H_patches, W_patches : int
+            Number of patches of the full grid along each axis.
+
+        Returns
+        -------
+        torch.Tensor
+            Output tokens of shape ``(B, N, E)``.
+        """
         B, N, C = x.size()
         qkv = (
             self.qkv(x)
@@ -399,8 +385,8 @@ class RoPEAttention(nn.Module):
         )
         q, k, v = qkv[0], qkv[1], qkv[2]
 
-        if mask is not None:
-            pos = mask.unsqueeze(1).repeat(1, self.num_heads, 1)
+        if pos_ids is not None:
+            pos = pos_ids.unsqueeze(1).repeat(1, self.num_heads, 1)
         else:
             pos = torch.arange(
                 D_patches * H_patches * W_patches, device=x.device
@@ -449,8 +435,8 @@ class DropPath(nn.Module):
 
 
 class Block(nn.Module):
-    """One Transformer block: (RoPE-)Attention + residual, then either a
-    dense MLP or a sparse MoE + residual."""
+    """Transformer block: self-attention with rotary position embeddings,
+    followed by a dense MLP or, if ``use_moe=True``, a sparse MoE."""
 
     def __init__(
         self,
@@ -463,7 +449,6 @@ class Block(nn.Module):
         drop_path=0.0,
         use_moe=False,
         moe_params: Optional[MoEParams] = None,
-        grid_size=16,
         norm_layer=nn.LayerNorm,
     ):
         super().__init__()
@@ -474,7 +459,6 @@ class Block(nn.Module):
             qkv_bias=qkv_bias,
             attn_drop=attn_drop,
             proj_drop=drop,
-            grid_size=grid_size,
         )
         self.drop_path = (
             nn.Identity()
@@ -499,11 +483,23 @@ class Block(nn.Module):
             self.mlp = MLP(dim, mlp_hidden, drop=drop)
 
     def forward(
-        self, x, mask=None, D_patches=None, H_patches=None, W_patches=None
+        self, x, pos_ids=None, D_patches=None, H_patches=None, W_patches=None
     ):
+        """
+        Apply the block to a sequence of patch tokens.
+
+        See :class:`RoPEAttention` for a description of the parameters.
+
+        Returns
+        -------
+        x : torch.Tensor
+            Output tokens of shape ``(B, N, E)``.
+        moe_scores : torch.Tensor or None
+            Router scores, or ``None`` if the block uses a dense MLP.
+        """
         y = self.attn(
             self.norm1(x),
-            mask=mask,
+            pos_ids=pos_ids,
             D_patches=D_patches,
             H_patches=H_patches,
             W_patches=W_patches,
@@ -519,23 +515,24 @@ class Block(nn.Module):
 
 
 class VisionTransformer3DMoE(nn.Module):
-    """3D ViT backbone with an optional sparse Mixture-of-Experts (MoE)
-    mixed in at configurable layers.
+    """3D Vision Transformer with optional Mixture-of-Experts (MoE) layers.
 
-    ``num_prefix_tokens`` and ``forward_features`` are exposed for interface
-    parity with :class:`~nidl.backbones.volume.VisionTransformer3D`. Note
-    that ``forward_features`` returns ``(tokens, moe_scores)``.
+    In a MoE block, the dense MLP is replaced by several smaller MLPs (the
+    experts), and a router selects which of them process each token. The
+    position of the patches is encoded with rotary position embeddings
+    (RoPE) in the attention layers.
 
-    This backbone is not yet fully compliant with the timm Vision
-    Transformer interface: in particular, it supports neither a class token
-    nor register tokens (``has_class_token=False``, ``num_reg_tokens=0``).
+    Like in :class:`~nidl.backbones.volume.VisionTransformer3D`,
+    ``forward_features`` returns the tokens. Here, ``forward`` returns them
+    too, without any pooling. Set ``return_moe_scores=True`` in either method
+    to also get the scores of the MoE routers.
 
     Parameters
     ----------
     img_size : (int, int, int), default=(96, 108, 96)
         Size (in voxels) of the input volume.
     patch_size : (int, int, int), default=(12, 12, 12)
-        Size (in voxels) of one cubic patch ("tubelet").
+        Size (in voxels) of one patch.
     in_chans : int, default=1
         Number of input channels.
     embed_dim : int, default=768
@@ -557,6 +554,28 @@ class VisionTransformer3DMoE(nn.Module):
         Sparse MoE hyperparameters. Required if `use_moe=True`.
     init_std : float, default=0.02
         Standard deviation used for truncated-normal weight init.
+
+    Notes
+    -----
+    This backbone is not yet aligned with the timm Vision Transformer
+    interface, which would make it easy to plug into the estimators. In
+    particular:
+
+    - it has no class token, no register tokens (``has_class_token=False``,
+      ``num_reg_tokens=0``) and no classification head;
+    - its blocks need the size of the patch grid, and the positions of the
+      patches (``pos_ids``) if some of them are removed, while timm blocks
+      only need the tokens.
+
+    Removing the ``use_moe`` flag should also be considered, since the MoE
+    layers are the main feature of this class and are already described by
+    ``moe_params``.
+
+    On non-cubic patch grids, including the default one (8 x 9 x 8 patches),
+    the positional embedding loses part of the spatial information: patches
+    get wrong positions. This behavior comes from the original Neuro-JEPA
+    code. To avoid it, choose ``img_size`` and ``patch_size`` so that the
+    number of patches is the same along the three axes.
     """
 
     def __init__(
@@ -602,7 +621,6 @@ class VisionTransformer3DMoE(nn.Module):
                     drop_path=dpr[i],
                     use_moe=(use_moe and i in self.moe_layer_indices),
                     moe_params=moe_params,
-                    grid_size=self._grid_shape[0],
                 )
                 for i in range(depth)
             ]
@@ -637,7 +655,7 @@ class VisionTransformer3DMoE(nn.Module):
 
     def _rescale_blocks(self):
         # Deeper layers get progressively smaller init (GPT-2 trick), applied
-        # per-expert when MoE is on -- mirrors the official model.
+        # per-expert when MoE is on.
         for layer_id, blk in enumerate(self.blocks):
             blk.attn.proj.weight.data.div_(math.sqrt(2.0 * (layer_id + 1)))
             if isinstance(blk.mlp, MoE):
@@ -651,57 +669,54 @@ class VisionTransformer3DMoE(nn.Module):
             else:
                 blk.mlp.fc2.weight.data.div_(math.sqrt(2.0 * (layer_id + 1)))
 
-    def forward(
-        self, x: torch.Tensor, masks: Optional[list[torch.Tensor]] = None
-    ):
+    def forward(self, x: torch.Tensor, return_moe_scores: bool = False):
         """
-        Forward pass.
+        Encode a volume into patch tokens.
 
-        Given that the backbone has been developed for NeuroJEPA
-        it doesn't currently feature a ``forward_head`` method
-        making ``forward`` and ``forward_features`` functionally equivalent.
+        This backbone has no classification head, so ``forward`` is
+        equivalent to ``forward_features``.
 
         Parameters
         ----------
         x : torch.Tensor
             Input volume of shape ``(B, C, H, W, D)``.
-        masks : list of torch.Tensor, default=None
-            Optional list of ``(B, K)`` LongTensors. If given, only those
-            patch indices are kept; output batch is multiplied by
-            ``len(masks)`` (one block per mask, concatenated along batch).
+        return_moe_scores : bool, default=False
+            Whether to also return the scores given by the MoE routers.
 
         Returns
         -------
         tokens : torch.Tensor
-            Output tokens of shape ``(B * len(masks), K, E)``.
+            Patch tokens of shape ``(B, N, E)``, with ``N`` the number of
+            patches and ``E`` the embedding dimension.
         moe_scores : list
-            Router scores (one entry per block), or an empty list if
-            ``use_moe=False``.
+            Only returned if ``return_moe_scores=True``. One entry per
+            block: the router scores for a MoE block, ``None`` for a dense
+            block. The list is empty if ``use_moe=False``.
         """
-        return self.forward_features(x, masks)
+        return self.forward_features(x, return_moe_scores)
 
     def forward_features(
-        self, x: torch.Tensor, masks: Optional[list[torch.Tensor]] = None
+        self, x: torch.Tensor, return_moe_scores: bool = False
     ):
         """
-        Compute the backbone features.
+        Encode a volume into patch tokens.
 
         Parameters
         ----------
         x : torch.Tensor
             Input volume of shape ``(B, C, H, W, D)``.
-        masks : list of torch.Tensor, default=None
-            Optional list of ``(B, K)`` LongTensors. If given, only those
-            patch indices are kept; output batch is multiplied by
-            ``len(masks)`` (one block per mask, concatenated along batch).
+        return_moe_scores : bool, default=False
+            Whether to also return the scores given by the MoE routers.
 
         Returns
         -------
         tokens : torch.Tensor
-            Output tokens of shape ``(B * len(masks), K, E)``.
+            Patch tokens of shape ``(B, N, E)``, with ``N`` the number of
+            patches and ``E`` the embedding dimension.
         moe_scores : list
-            Router scores (one entry per block), or an empty list if
-            ``use_moe=False``.
+            Only returned if ``return_moe_scores=True``. One entry per
+            block: the router scores for a MoE block, ``None`` for a dense
+            block. The list is empty if ``use_moe=False``.
         """
         _, _, H, W, D = x.shape
         H_p, W_p, D_p = (
@@ -712,18 +727,10 @@ class VisionTransformer3DMoE(nn.Module):
 
         x = self.patch_embed(x)  # (B, N, E)
 
-        pos_for_attn = None
-        if masks is not None:
-            x = apply_masks(x, masks)  # (B*len(masks), K, E)
-            pos_for_attn = torch.cat(
-                masks, dim=0
-            )  # (B*len(masks), K) absolute patch indices
-
         moe_scores_all = []
         for blk in self.blocks:
             x, moe_scores = blk(
                 x,
-                mask=pos_for_attn,
                 D_patches=D_p,
                 H_patches=H_p,
                 W_patches=W_p,
@@ -731,4 +738,7 @@ class VisionTransformer3DMoE(nn.Module):
             if self.use_moe:
                 moe_scores_all.append(moe_scores)
 
-        return self.norm(x), moe_scores_all
+        x = self.norm(x)
+        if return_moe_scores:
+            return x, moe_scores_all
+        return x

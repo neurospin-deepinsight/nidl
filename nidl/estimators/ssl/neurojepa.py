@@ -19,9 +19,7 @@ from torch.optim import Optimizer
 
 from nidl.backbones.volume.vit3d_moe import (
     Block,
-    apply_masks,
     moe_bias_update,
-    repeat_interleave_batch,
     trunc_normal_,
 )
 from nidl.estimators.base import BaseEstimator, TransformerMixin
@@ -31,90 +29,70 @@ from nidl.estimators.ssl.utils.momentum import (
     initialize_momentum_params,
 )
 from nidl.estimators.ssl.utils.optimizer import configure_ssl_optimizers
-from nidl.estimators.ssl.utils.vit_wrapper import ViTWrapperMixin
+from nidl.estimators.ssl.utils.vit_checker import check_vit_like
 from nidl.utils.data_parsing import parse_x_or_xy_batch
 
 
-class NeuroJEPAEncoderWrapper(ViTWrapperMixin, nn.Module):
-    """
-    Thin interface-checking wrapper around a user-supplied 3D encoder.
-    This module adapts a Vision Transformer (ViT) implementation that follows
-    the `timm` encoder interface to expose a reduced, NeuroJEPA-oriented API.
+def apply_masks(
+    x: torch.Tensor, masks: Sequence[torch.Tensor], concat: bool = True
+):
+    """Select the tokens to keep for each mask.
 
     Parameters
     ----------
-    vit : nn.Module
-        Vision Transformer-like encoder module. The wrapped module must
-        expose the following attributes or methods:
+    x : torch.Tensor
+        Tokens of shape ``(B, N, D)``.
+    masks : sequence of torch.Tensor
+        One tensor of shape ``(B, K)`` per mask, with the indices (between 0
+        and ``N - 1``) of the tokens to keep.
+    concat : bool, default=True
+        Whether to concatenate the results along the batch dimension.
 
-        - ``embed_dim`` (int)
-        - ``blocks`` (nn.ModuleList)
-        - ``has_class_token`` (bool)
-        - ``num_reg_tokens`` (int)
-        - ``patch_size`` (3-tuple)
-        - ``grid_shape`` (3-tuple)
-        - ``forward(x, masks=None) -> (tokens, moe_scores)``
-
-        :class:`~nidl.backbones.volume.VisionTransformer3DMoE` is a
-        reference implementation satisfying this contract.
-
-    Raises
-    ------
-    TypeError
-        If ``vit`` is missing any of the required attributes.
-
-    Notes
-    -----
-    The ``forward_features`` method is functionally identical to ``forward``
-    and is kept for compatibility with code that follows the timm interface.
-    The ``embed_dim``, ``num_heads``, ``has_class_token``, ``num_reg_tokens``
-    and ``num_prefix_tokens`` attributes and the interface check are derived
-    from the shared wrapper
-    :class:`~nidl.estimators.ssl.utils.vit_wrapper.ViTWrapperMixin`.
+    Returns
+    -------
+    torch.Tensor or list of torch.Tensor
+        Kept tokens, of shape ``(B * len(masks), K, D)`` if ``concat=True``.
+        Otherwise, a list with one ``(B, K, D)`` tensor per mask.
     """
+    all_x = []
+    for m in masks:
+        batch_idx = torch.arange(x.size(0), device=x.device).unsqueeze(1)
+        all_x.append(x[batch_idx, m])
+    if not concat:
+        return all_x
+    return torch.cat(all_x, dim=0)
 
-    _REQUIRED = (
-        "embed_dim",
-        "blocks",
-        "has_class_token",
-        "num_reg_tokens",
-        "patch_size",
-        "grid_shape",
+
+def repeat_interleave_batch(
+    x: torch.Tensor, B: int, repeat: int
+) -> torch.Tensor:
+    """Repeat each group of ``B`` consecutive rows ``repeat`` times.
+
+    For example, with ``B=2`` and ``repeat=2``, the rows ``[a, b, c, d]``
+    become ``[a, b, a, b, c, d, c, d]``.
+
+    Parameters
+    ----------
+    x : torch.Tensor
+        Tensor whose first dimension is a multiple of ``B``.
+    B : int
+        Number of rows in a group (the batch size).
+    repeat : int
+        Number of times each group is repeated.
+
+    Returns
+    -------
+    torch.Tensor
+        Tensor with ``repeat`` times more rows than ``x``.
+    """
+    N = len(x) // B
+    return torch.cat(
+        [
+            torch.cat([x[i * B : (i + 1) * B] for _ in range(repeat)], dim=0)
+            for i in range(N)
+        ],
+        dim=0,
     )
-
-    def __init__(self, vit: nn.Module):
-        super().__init__()
-        missing = self._is_vit_like(vit)
-        if missing:
-            raise TypeError(
-                "encoder must follow the NeuroJEPA 3D-ViT interface, "
-                f"missing {missing}."
-            )
-        if not callable(getattr(vit, "forward", None)):
-            raise TypeError("encoder must be callable (implement forward).")
-        self.vit = vit
-
-    @property
-    def patch_size(self) -> tuple[int, int, int]:
-        return self.vit.patch_size
-
-    @property
-    def grid_shape(self) -> tuple[int, int, int]:
-        return self.vit.grid_shape
-
-    @property
-    def blocks(self) -> nn.ModuleList:
-        return self.vit.blocks
-
-    def forward(
-        self, x: torch.Tensor, masks: Optional[list[torch.Tensor]] = None
-    ):
-        return self.vit(x, masks=masks)
-
-    def forward_features(
-        self, x: torch.Tensor, masks: Optional[list[torch.Tensor]] = None
-    ):
-        return self.forward(x, masks)
 
 
 class VisionTransformerPredictor3D(nn.Module):
@@ -122,6 +100,12 @@ class VisionTransformerPredictor3D(nn.Module):
     Lightweight Vision Transformer that takes
     context-encoder tokens + (context indices, target indices) and
     predicts the target-encoder's latents at the target positions.
+
+    Notes
+    -----
+    On non-cubic patch grids, the positional embedding loses part of the
+    spatial information: patches get wrong positions. This behavior comes
+    from the original Neuro-JEPA code.
     """
 
     def __init__(
@@ -164,7 +148,6 @@ class VisionTransformerPredictor3D(nn.Module):
                     dim=predictor_embed_dim,
                     num_heads=num_heads,
                     mlp_ratio=mlp_ratio,
-                    grid_size=self.grid_size,
                     use_moe=False,
                 )
                 for _ in range(depth)
@@ -237,7 +220,7 @@ class VisionTransformerPredictor3D(nn.Module):
         for blk in self.predictor_blocks:
             x, _ = blk(
                 x,
-                mask=pos_idx,
+                pos_ids=pos_idx,
                 D_patches=self.grid_depth,
                 H_patches=self.grid_size,
                 W_patches=self.grid_size,
@@ -567,11 +550,23 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
     Parameters
     ----------
     encoder : nn.Module
-        3D ViT-like encoder that follows the `timm` interface.
-        See :class:`~nidl.backbones.volume.VisionTransformer3DMoE` for a
-        reference implementation (with or without a sparse MoE backbone -- pass
-        ``use_moe=True`` to that constructor and set ``use_moe=True`` here
-        too so the MoE bias update runs during training).
+        3D Vision Transformer to train, for example
+        :class:`~nidl.backbones.volume.VisionTransformer3DMoE`. If it has MoE
+        layers, also set ``use_moe=True`` here, so that the MoE bias update
+        runs during training.
+
+        Any other encoder can be used if it provides:
+
+        - ``embed_dim`` (int): dimension of the tokens;
+        - ``patch_size`` (3 int): size of a patch, in voxels;
+        - ``grid_shape`` (3 int): number of patches along each axis;
+        - ``patch_embed``: module turning a volume into patch tokens;
+        - ``blocks``: Transformer blocks, called as ``block(x, pos_ids=...,
+          D_patches=..., H_patches=..., W_patches=...)`` and returning
+          ``(x, moe_scores)``;
+        - ``norm``: final normalization layer.
+
+        A ``TypeError`` is raised if one of them is missing.
 
     mask_scale_configs : sequence of MaskScaleConfig, \
         default=3-scale config from [1]_
@@ -610,8 +605,8 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
     use_moe : bool, default=False
         Whether `encoder.blocks` contains sparse MoE layers that need the
         post-step, aux-loss-free bias update (see
-        `vision_transformer_3d.moe_bias_update`). Set to match however you
-        built `encoder`.
+        `nidl.backbones.volume.vit3d_moe.moe_bias_update`). Set to match
+        however you built `encoder`.
 
     moe_bias_update_rate : float, default=1e-4
         Step size of the MoE router bias update (ignored if `use_moe=False`).
@@ -676,14 +671,35 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
 
     Attributes
     ----------
-    context_encoder : NeuroJEPAEncoderWrapper
-        Wraps the trainable copy of `encoder`. Used at inference (`transform`).
-    target_encoder : NeuroJEPAEncoderWrapper
-        Wraps the EMA copy of `encoder`; not used at inference.
+    context_encoder : torch.nn.Module
+        The `encoder` given by the user, trained by gradient descent. It is
+        used at inference (`transform`) and for downstream tasks.
+    target_encoder : torch.nn.Module
+        Copy of `encoder` updated as an EMA of the context encoder during
+        training. It is not used at inference.
     predictor : VisionTransformerPredictor3D
         Predicts target-encoder latents from context-encoder latents.
     masker : MultiScaleMaskCollator
         Generates the per-step multi-scale (context, target) mask pairs.
+
+    Notes
+    -----
+    This estimator currently works with
+    :class:`~nidl.backbones.volume.VisionTransformer3DMoE`, but not with
+    :class:`~nidl.backbones.volume.VisionTransformer3D`. Supporting both
+    requires further changes:
+
+    - **Patch positions**: the Transformer blocks must accept the positions
+      of the patches (``pos_ids``) and the size of the patch grid. The blocks
+      of ``VisionTransformer3D`` do not, since positions are added to the
+      tokens before the blocks.
+    - **Naming conventions**: the size of the patch grid is called
+      ``grid_shape`` here and ``grid_size`` in ``VisionTransformer3D``, where
+      ``patch_size`` is an attribute of ``patch_embed``.
+    - **Class and register tokens**: they are not supported here, while
+      ``VisionTransformer3D`` has a class token by default.
+    - **MoE flag**: ``use_moe`` should be removed, since the presence of MoE
+      layers can be read from the encoder.
 
     References
     ----------
@@ -691,6 +707,15 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
            Model for Multimodal Neuroimaging", arXiv:2606.14957.
     .. [2] https://github.com/NYUMedML/Neuro-JEPA
     """
+
+    _REQUIRED = (
+        "embed_dim",
+        "patch_embed",
+        "blocks",
+        "norm",
+        "patch_size",
+        "grid_shape",
+    )
 
     def __init__(
         self,
@@ -731,10 +756,9 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         self.parse_batch = parse_x_or_xy_batch
 
         # -- independent context / target encoder copies, exactly like IJEPA
-        self.target_encoder = NeuroJEPAEncoderWrapper(
-            build_encoder(encoder, deepcopy=True)
-        )
-        self.context_encoder = NeuroJEPAEncoderWrapper(build_encoder(encoder))
+        self.target_encoder = build_encoder(encoder, deepcopy=True)
+        self.context_encoder = build_encoder(encoder)
+        check_vit_like(self.context_encoder, self._REQUIRED)
         initialize_momentum_params(self.context_encoder, self.target_encoder)
         self.momentum_updater = MomentumUpdater(ema_start, ema_end)
 
@@ -801,9 +825,9 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         # volume, one per mask geometry, losses summed below.
         z_scales = []
         for i in range(num_scales):
-            zi = self.context_encoder(x, masks=[masks_enc[i]])[
-                0
-            ]  # (B, K_enc_i, D)
+            zi = self._forward_encoder(
+                self.context_encoder, x, [masks_enc[i]]
+            )  # (B, K_enc_i, D)
             zi = self.predictor(
                 zi, masks_x=[masks_enc[i]], masks_y=[masks_pred[i]]
             )  # (B, K_pred_i, D)
@@ -851,7 +875,7 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         """Full (unmasked) forward through the EMA target encoder,
         layer-normed, then sliced into per-scale target latents at the
         masked positions. Mirrors `IJEPA.forward_target`."""
-        h = self.target_encoder(x, masks=None)[0]
+        h = self._forward_encoder(self.target_encoder, x)
         h = F.layer_norm(h, (h.size(-1),))
         return apply_masks(h, masks_pred, concat=False)
 
@@ -935,8 +959,7 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
             Context-encoder features averaged across the token dimension,
             shape (B, embed_dim).
         """
-        tokens, _ = self.context_encoder(batch, masks=None)
-        return tokens.mean(dim=1)
+        return self._forward_encoder(self.context_encoder, batch).mean(dim=1)
 
     def configure_optimizers(self):
         """Initialize the optimizer and learning rate scheduler."""
@@ -955,6 +978,53 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
             lr_scheduler=self.lr_scheduler,
             lr_scheduler_kwargs=self.lr_scheduler_kwargs,
         )
+
+    def _forward_encoder(
+        self,
+        encoder: nn.Module,
+        x: torch.Tensor,
+        masks: Optional[list[torch.Tensor]] = None,
+    ) -> torch.Tensor:
+        """
+        Encode a volume into patch tokens, optionally applying masks.
+
+        The masks are applied right after the patch embedding, so that the
+        Transformer blocks only process the patches to keep.
+
+        Parameters
+        ----------
+        encoder : nn.Module
+            Encoder to run (context or target encoder).
+        x : torch.Tensor
+            Input volume of shape ``(B, C, H, W, D)``.
+        masks : list of torch.Tensor, default=None
+            One tensor of shape ``(B, K)`` per mask, with the indices of the
+            patches to keep. If ``None``, all the patches are encoded.
+
+        Returns
+        -------
+        torch.Tensor
+            Encoded patch tokens, of shape ``(B * len(masks), K, E)`` if
+            ``masks`` is given and ``(B, N, E)`` otherwise.
+        """
+        H_p, W_p, D_p = (
+            s // p
+            for s, p in zip(x.shape[-3:], encoder.patch_size, strict=True)
+        )
+        x = encoder.patch_embed(x)
+        pos_ids = None
+        if masks is not None:
+            x = apply_masks(x, masks)
+            pos_ids = torch.cat(masks, dim=0)
+        for blk in encoder.blocks:
+            x, _ = blk(
+                x,
+                pos_ids=pos_ids,
+                D_patches=D_p,
+                H_patches=H_p,
+                W_patches=W_p,
+            )
+        return encoder.norm(x)
 
     def _fill_default_lr_scheduler_kwargs(self):
         if self.lr_scheduler_kwargs is None:
