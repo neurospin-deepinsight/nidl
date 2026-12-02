@@ -13,19 +13,21 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
+from nidl.backbones.volume import (
+    MoEParams,
+    VisionTransformer3DMoE
+)
 from nidl.backbones.volume.vit3d_moe import (
     Block,
     MoE,
-    MoEParams,
-    VisionTransformer3DMoE,
-    moe_bias_update,
+    moe_bias_update
 )
+
 from nidl.estimators.ssl.neurojepa import (
     DEFAULT_MULTISCALE_MASK_CONFIG,
     MaskScaleConfig,
     MultiScaleMaskCollator,
     NeuroJEPA,
-    NeuroJEPAEncoderWrapper,
     VisionTransformerPredictor3D,
     _MaskGenerator,
     compute_foreground_patches,
@@ -269,34 +271,6 @@ class TestNeuroJEPAComponents(unittest.TestCase):
         )
         self.assertGreater(loss_fg.item(), loss_bg.item())
 
-    def test_encoder_wrapper_rejects_invalid_encoder(self):
-        with self.assertRaises(TypeError):
-            NeuroJEPAEncoderWrapper(nn.Linear(4, 4))
-
-    def test_encoder_wrapper_rejects_non_callable_forward(self):
-        class FakeEncoder:
-            embed_dim = 4
-            patch_size = (1, 1, 1)
-            grid_shape = (1, 1, 1)
-            blocks = nn.ModuleList()
-            forward = None  # has all required attrs, but isn't callable
-
-        with self.assertRaises(TypeError):
-            NeuroJEPAEncoderWrapper(FakeEncoder())
-
-    def test_encoder_wrapper_exposes_interface(self):
-        encoder = _tiny_vit()
-        wrapper = NeuroJEPAEncoderWrapper(encoder)
-        self.assertEqual(wrapper.embed_dim, encoder.embed_dim)
-        self.assertEqual(wrapper.patch_size, encoder.patch_size)
-        self.assertEqual(wrapper.grid_shape, encoder.grid_shape)
-        self.assertIs(wrapper.blocks, encoder.blocks)
-
-        x = torch.rand(2, 1, *VOLUME_SHAPE)
-        tokens, moe_scores = wrapper(x)
-        self.assertEqual(tokens.shape, (2, NUM_PATCHES, encoder.embed_dim))
-        self.assertEqual(moe_scores, [])
-
     def test_predictor_output_shape(self):
         embed_dim, pred_dim = 12, 8
         predictor = VisionTransformerPredictor3D(
@@ -311,7 +285,7 @@ class TestNeuroJEPAComponents(unittest.TestCase):
         self.assertEqual(out.shape, (batch_size, k_pred, embed_dim))
 
     def test_moe_bias_update_no_moe_layers_is_noop(self):
-        block = Block(dim=4, num_heads=2, use_moe=False, grid_size=2)
+        block = Block(dim=4, num_heads=2, use_moe=False)
         model = nn.Module()
         model.blocks = nn.ModuleList([block])
         min_vio, max_vio = moe_bias_update(model, update_rate=1e-3)
@@ -324,7 +298,6 @@ class TestNeuroJEPAComponents(unittest.TestCase):
         )
         block = Block(
             dim=4, num_heads=2, use_moe=True, moe_params=moe_params,
-            grid_size=2,
         )
         moe = block.mlp
         self.assertIsInstance(moe, MoE)
@@ -380,8 +353,8 @@ class TestNeuroJEPA(unittest.TestCase):
     def test_init_attributes(self):
         print(f"[{print_multicolor('NeuroJEPA', display=False)}]...")
         model = self._make_model(ema_start=0.9, ema_end=1.0)
-        self.assertIsInstance(model.context_encoder, NeuroJEPAEncoderWrapper)
-        self.assertIsInstance(model.target_encoder, NeuroJEPAEncoderWrapper)
+        self.assertIsInstance(model.context_encoder, VisionTransformer3DMoE)
+        self.assertIsInstance(model.target_encoder, VisionTransformer3DMoE)
         self.assertIsInstance(model.predictor, VisionTransformerPredictor3D)
         self.assertIsInstance(model.masker, MultiScaleMaskCollator)
         self.assertEqual(model.momentum_updater.base_lambda, 0.9)
@@ -394,6 +367,29 @@ class TestNeuroJEPA(unittest.TestCase):
             self.assertTrue(torch.equal(pc.data, pt.data))
             self.assertFalse(pt.requires_grad)
             self.assertTrue(pc.requires_grad)
+
+    def test_should_raise_when_encoder_misses_required_attributes(self):
+        """ An encoder without the members NeuroJEPA uses is rejected.
+        """
+        encoder = nn.Linear(4, 4)
+
+        with self.assertRaises(TypeError):
+            self._make_model(encoder=encoder)
+
+    def test_should_keep_patch_positions_when_masking(self):
+        """ Kept patches keep their grid positions: a mask listing every
+        patch in reverse order gives the unmasked tokens in reverse order.
+        """
+        model = self._make_model()
+        batch = self.fake_data[:2]
+        order = torch.arange(NUM_PATCHES).flip(0)
+        masks = [order.expand(2, NUM_PATCHES)]
+
+        with torch.no_grad():
+            masked = model._forward_encoder(model.context_encoder, batch, masks)
+            unmasked = model._forward_encoder(model.context_encoder, batch)
+
+        self.assertTrue(torch.allclose(masked, unmasked[:, order], atol=1e-6))
 
     def test_fit_transform_shape(self):
         """Simple fit/transform check, mirroring
@@ -431,7 +427,7 @@ class TestNeuroJEPA(unittest.TestCase):
         self.assertFalse(h[0].requires_grad)
 
         with torch.no_grad():
-            tokens, _ = model.target_encoder(batch, masks=None)
+            tokens = model.target_encoder(batch)
             expected = torch.nn.functional.layer_norm(
                 tokens, (tokens.size(-1),)
             )

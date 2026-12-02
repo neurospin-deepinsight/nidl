@@ -30,6 +30,7 @@ from nidl.estimators.ssl.utils.momentum import (
     initialize_momentum_params,
 )
 from nidl.estimators.ssl.utils.optimizer import configure_ssl_optimizers
+from nidl.estimators.ssl.utils.vit_checker import check_vit_like
 from nidl.utils.data_parsing import parse_x_or_xy_batch
 
 
@@ -50,8 +51,23 @@ class IJEPA(TransformerMixin, BaseEstimator):
     Parameters
     ----------
     encoder : nn.Module
-        Vision Transformer-like encoder module. This encoder should follow the
-        `timm` interface of VisionTransformer.
+        Vision Transformer to train. It can be a `timm` VisionTransformer (2d
+        images), :class:`~nidl.backbones.volume.VisionTransformer3D` (3d
+        volumes), or any other encoder that provides:
+
+        - ``embed_dim`` (int): dimension of the tokens;
+        - ``has_class_token`` (bool) and ``num_reg_tokens`` (int): tokens
+          added before the patch tokens. They are ignored by I-JEPA;
+        - ``patch_embed``: module turning the input into patch tokens, with
+          the number of patches along each axis in ``patch_embed.grid_size``;
+        - ``_pos_embed``: method adding the positional embeddings and the
+          class and register tokens, if any;
+        - ``patch_drop``, ``norm_pre`` and ``norm``: patch dropout,
+          normalization before the blocks and final normalization;
+        - ``blocks``: Transformer blocks, with the number of attention heads
+          in ``blocks[0].attn.num_heads``.
+
+        A ``TypeError`` is raised if one of these attributes is missing.
     
     dim: {2, 3}, default=3
         Input data dimensionality. 3 == 3d volumes and 2 == 2d images.
@@ -156,6 +172,18 @@ class IJEPA(TransformerMixin, BaseEstimator):
            Predictive Architecture, Assran et al., ICCV 2023
     """
 
+    _REQUIRED = (
+        "has_class_token",
+        "num_reg_tokens",
+        "patch_embed",
+        "patch_drop",
+        "norm_pre",
+        "blocks",
+        "norm",
+        "_pos_embed",
+        "embed_dim",
+    )
+
     def __init__(
         self,
         encoder: nn.Module,
@@ -192,10 +220,9 @@ class IJEPA(TransformerMixin, BaseEstimator):
 
         self.parse_batch = parse_x_or_xy_batch
 
-        self.target_encoder = IJEPAVisionTransformer(
-            build_encoder(encoder, deepcopy=True)
-        )
-        self.context_encoder = IJEPAVisionTransformer(build_encoder(encoder))
+        self.target_encoder = build_encoder(encoder, deepcopy=True)
+        self.context_encoder = build_encoder(encoder)
+        check_vit_like(self.context_encoder, self._REQUIRED)
 
         # Copy context encoder params to target encoder + no_grad for target.
         initialize_momentum_params(self.context_encoder, self.target_encoder)
@@ -204,9 +231,9 @@ class IJEPA(TransformerMixin, BaseEstimator):
         self.momentum_updater = MomentumUpdater(ema_start, ema_end)
 
         # Derive input parameters from the encoder
-        grid_size = self.target_encoder.grid_size
+        grid_size = self.target_encoder.patch_embed.grid_size
         embed_dim = self.target_encoder.embed_dim
-        num_heads = self.target_encoder.num_heads
+        num_heads = self.target_encoder.blocks[0].attn.num_heads
 
         self.predictor = VisionTransformerPredictor(
             grid_size=grid_size,
@@ -251,7 +278,9 @@ class IJEPA(TransformerMixin, BaseEstimator):
         h = self.forward_target(x, target_blocks)
 
         # Compute context features
-        z = self.context_encoder(x, context_block.unsqueeze(0))
+        z = self._forward_encoder(
+            self.context_encoder, x, context_block.unsqueeze(0)
+        )
 
         # Predict target features from context features
         z = self.predictor(z, context_block, target_blocks)
@@ -305,10 +334,10 @@ class IJEPA(TransformerMixin, BaseEstimator):
         x: torch.Tensor,
         target_blocks: torch.Tensor,
     ):
-        h = self.target_encoder(x)
+        h = self._forward_encoder(self.target_encoder, x)
         h = torch.nn.functional.layer_norm(h, (h.size(-1),))
         # create targets (only preserve tokens in the target blocks).
-        h = IJEPAVisionTransformer.apply_masks(h, target_blocks)
+        h = self.apply_masks(h, target_blocks)
         return h
 
     def on_train_batch_end(
@@ -402,7 +431,7 @@ class IJEPA(TransformerMixin, BaseEstimator):
             across the sequence dimension.
 
         """
-        return self.context_encoder(batch).mean(dim=1)
+        return self._forward_encoder(self.context_encoder, batch).mean(dim=1)
 
     def configure_optimizers(self):
         """Initialize the optimizer and learning rate scheduler."""
@@ -432,240 +461,55 @@ class IJEPA(TransformerMixin, BaseEstimator):
         self.lr_scheduler_kwargs.setdefault("warmup_start_lr", 1e-6)
         self.lr_scheduler_kwargs.setdefault("min_lr", 0)
 
+    @staticmethod
+    def _num_prefix_tokens(encoder: nn.Module) -> int:
+        """Number of tokens preceding the patch tokens in ``encoder``."""
+        if hasattr(encoder, "num_prefix_tokens"):
+            return encoder.num_prefix_tokens
+        return int(encoder.has_class_token) + encoder.num_reg_tokens
 
-class IJEPAVisionTransformer(nn.Module):
-    """
-    Thin wrapper around a timm-like Vision Transformer encoder for I-JEPA.
-
-    This module adapts a Vision Transformer (ViT) implementation that follows
-    the `timm` encoder interface and exposes a reduced, I-JEPA-oriented API.
-    It delegates patch embedding, positional embedding, patch dropout,
-    transformer blocks, and final normalization to the wrapped encoder.
-
-    Unlike classification-oriented ViTs, this wrapper only returns patch-wise
-    tokens and does not return a class token or register tokens.
-
-    Parameters
-    ----------
-    vit : nn.Module
-        Vision Transformer-like encoder module. The wrapped module must expose
-        the following attributes or methods:
-
-        - ``has_class_token``
-        - ``num_reg_tokens``
-        - ``patch_embed``
-        - ``patch_drop``
-        - ``norm_pre``
-        - ``blocks``
-        - ``norm``
-        - ``_pos_embed``
-        - ``embed_dim``
-
-        The encoder may operate on either 2D inputs (for example images) or
-        3D inputs (for example volumes), as long as its patch embedding module
-        defines a valid ``grid_size`` and the rest of the interface is
-        compatible.
-
-    Raises
-    ------
-    TypeError
-        If ``vit`` does not satisfy the expected timm-like Vision Transformer
-        interface.
-
-    Notes
-    -----
-    The forward pass applies the following stages in order:
-
-    1. Patch embedding
-    2. Positional embedding
-    3. Optional masking of patch tokens
-    4. Patch dropout
-    5. Pre-transformer normalization
-    6. Transformer blocks
-    7. Final normalization
-
-    The masking step is intended for I-JEPA-style masked prediction workflows,
-    where a subset of patch tokens is selected before being processed by the
-    transformer encoder.
-    """
-
-    def __init__(self, vit: nn.Module):
-        super().__init__()
-        missings = self._is_vit_like(vit)
-        if len(missings) > 0:
-            raise TypeError(
-                "Encoder must follow the timm interface of VisionTransformer, "
-                f"missing {missings} "
-            )
-        self.vit = vit
-
-    def _is_vit_like(self, vit: nn.Module):
+    def _forward_encoder(
+        self,
+        encoder: nn.Module,
+        x: torch.Tensor,
+        masks: Optional[torch.Tensor] = None,
+    ):
         """
-        Check whether a module follows the expected timm-like ViT interface.
+        Encode an input into patch tokens, optionally applying masks.
+
+        The masks are applied after the positional embedding, so that the
+        Transformer blocks only process the patches to keep. The class and
+        register tokens, if any, are removed from the output.
 
         Parameters
         ----------
-        vit : nn.Module
-            Module to validate.
-
-        Returns
-        -------
-        list[str]
-            Names of required attributes or methods that are missing from
-            ``vit``. An empty list indicates that the module matches the
-            expected interface.
-
-        Notes
-        -----
-        This is a shallow interface check. It verifies the presence of required
-        members, but does not validate their semantics, signatures, or runtime
-        behavior.
-        """
-        missings = [
-            k
-            for k in (
-                "has_class_token",
-                "num_reg_tokens",
-                "patch_embed",
-                "patch_drop",
-                "norm_pre",
-                "blocks",
-                "norm",
-                "_pos_embed",
-                "embed_dim",
-            )
-            if not hasattr(vit, k)
-        ]
-        return missings
-
-    @property
-    def grid_size(self):
-        """
-        Patch grid size of the wrapped encoder.
-
-        Returns
-        -------
-        tuple[int, ...]
-            Spatial grid size produced by the patch embedding module. For a 2D
-            encoder this is typically ``(H_p, W_p)``, while for a 3D encoder it
-            is typically ``(H_p, W_p, D_p)``.
-        """
-        return self.vit.patch_embed.grid_size
-
-    @property
-    def embed_dim(self):
-        return self.vit.embed_dim
-
-    @property
-    def num_heads(self):
-        return self.vit.blocks[0].attn.num_heads
-
-    @property
-    def has_class_token(self):
-        return self.vit.has_class_token
-
-    @property
-    def num_reg_tokens(self):
-        return self.vit.num_reg_tokens
-
-    @property
-    def num_prefix_tokens(self):
-        # Prefer timm's own bookkeeping if present
-        if hasattr(self.vit, "num_prefix_tokens"):
-            return self.vit.num_prefix_tokens
-        n = 0
-        if self.has_class_token:
-            n += 1
-        n += self.num_reg_tokens
-        return n
-
-    def patch_embed(self, x: torch.Tensor):
-        return self.vit.patch_embed(x)
-
-    def _pos_embed(self, x: torch.Tensor):
-        return self.vit._pos_embed(x)
-
-    def patch_drop(self, x: torch.Tensor):
-        return self.vit.patch_drop(x)
-
-    def norm_pre(self, x: torch.Tensor):
-        return self.vit.norm_pre(x)
-
-    def blocks(self, x: torch.Tensor):
-        return self.vit.blocks(x)
-
-    def norm(self, x: torch.Tensor):
-        return self.vit.norm(x)
-
-    def remove_prefix_tokens(self, x: torch.Tensor):
-        """
-        Remove [CLS] and register tokens from a token sequence.
-
-        Parameters
-        ----------
+        encoder : nn.Module
+            Encoder to run (context or target encoder).
         x : torch.Tensor
-            Tensor of shape (B, N_total, D), including prefix tokens.
+            Input batch of shape ``(B, C, H, W)`` (2d images) or
+            ``(B, C, H, W, D)`` (3d volumes).
+        masks : torch.Tensor or None, default=None
+            Indices of the patches to keep, of shape ``(M, B, K)`` with ``M``
+            the number of masks and ``K`` the number of patches to keep. If
+            ``None``, all the patches are encoded.
 
         Returns
         -------
         torch.Tensor
-            Patch tokens only, shape (B, N_patch, D).
+            Encoded patch tokens, of shape ``(B * M, K, E)`` if ``masks`` is
+            given and ``(B, L, E)`` otherwise, with ``L`` the total number of
+            patches.
         """
-        n_prefix = self.num_prefix_tokens
-        if n_prefix == 0:
-            return x
-        return x[:, n_prefix:, :]
-
-    def forward(self, x: torch.Tensor, masks: Optional[torch.Tensor] = None):
-        """
-        Encode an input into patch-level features, optionally applying masks.
-
-        The wrapped encoder is executed as patch embedding, positional
-        embedding, optional mask application, patch dropout, pre-normalization,
-        transformer blocks, and final normalization.
-
-        Parameters
-        ----------
-        x : torch.Tensor
-            Input batch of shape ``(B, C, H, W)`` or ``(B, C, D, H, W)``.
-            This is typically an image tensor for 2D models or a volume tensor
-            for 3D models.
-        masks : torch.Tensor or None, optional
-            Patch-selection masks applied after positional embedding and before
-            the transformer blocks. Tensor of shape ``(M, B, K)``, where:
-                - ``M`` is the number of blocks,
-                - ``B`` is the batch size,
-                - ``K`` is the number of patches to keep.
-            Each tensor contains the indices of the patches to retain in each
-            sample of the batch.
-            If ``None``, no masking is applied.
-
-        Returns
-        -------
-        torch.Tensor
-            Encoded patch-token representations after the final normalization
-            layer, shape ``(B * M, K, E)`` if ``masks`` is not None or
-            ``(B, L, E)`` otherwise with ``E``the embedding dimension and ``L``
-            the number of patch tokens.
-        """
-        x = self.patch_embed(x)
-        x = self._pos_embed(
-            x
-        )  # eventually appends CLS/REG tokens (ignored in I-JEPA)
-
+        n_prefix = self._num_prefix_tokens(encoder)
+        x = encoder.patch_embed(x)
+        x = encoder._pos_embed(x)  # eventually appends CLS/REG tokens
         if masks is not None:
-            x = self.apply_masks(
-                x,
-                masks,
-                num_prefix_tokens=self.num_prefix_tokens,
-            )
-
-        x = self.patch_drop(x)
-        x = self.norm_pre(x)
-        x = self.blocks(x)
-        x = self.norm(x)
-        x = self.remove_prefix_tokens(x)
-        return x
+            x = self.apply_masks(x, masks, num_prefix_tokens=n_prefix)
+        x = encoder.patch_drop(x)
+        x = encoder.norm_pre(x)
+        x = encoder.blocks(x)
+        x = encoder.norm(x)
+        return x[:, n_prefix:, :]
 
     @staticmethod
     def apply_masks(
@@ -871,7 +715,7 @@ class VisionTransformerPredictor(nn.Module):
 
         # -- add positional embedding to contextual tokens
         x_pos_embed = self.predictor_pos_embed.repeat(B, 1, 1)
-        x += IJEPAVisionTransformer.apply_masks(
+        x += IJEPA.apply_masks(
             x_pos_embed, context_block.unsqueeze(0)
         )  # shape [B, K, D']
 
@@ -879,7 +723,7 @@ class VisionTransformerPredictor(nn.Module):
 
         # -- create mask tokens and append it to contextual tokens
         pos_embs = self.predictor_pos_embed.repeat(B, 1, 1)
-        pos_embs = IJEPAVisionTransformer.apply_masks(
+        pos_embs = IJEPA.apply_masks(
             pos_embs, target_blocks
         )  # shape [B * M, L, D']
 
