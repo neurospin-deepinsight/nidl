@@ -92,8 +92,8 @@ class OpenfMIND(Dataset):
         - "timeseries": the mean BOLD signal of each region, a float32 array
           of shape `(n_rois, n_timepoints)`. The number of time points varies
           across runs (see Examples to batch them).
-        - "connectivity": the Pearson correlation between regions, a float32
-          array of shape `(n_rois, n_rois)`.
+        - "connectivity": the correlation between regions (Ledoit-Wolf
+          shrinkage estimate), a float32 array of shape `(n_rois, n_rois)`.
 
     atlas : str or sequence of str, default="schaefer400"
         Atlases to load, among the 52 atlases of the parquet index (an
@@ -211,25 +211,25 @@ class OpenfMIND(Dataset):
     ... )
     >>> conn, site = dataset[0]
     >>> print(conn.shape, site)
-    (64, 64) ds000030
+    (64, 64) ds000001
+
+    The region names, in the order of the rows of the arrays:
+
+    >>> dataset = OpenfMIND(root="data/openfmind", atlas="aal")
+    >>> dataset.get_roi_labels()[:2]
+    ['Precentral_L', 'Precentral_R']
 
     Notes
     -----
     The data are downloaded exclusively from the `Open-fMIND repository
     <https://huggingface.co/datasets/cbarbano/open-fmind>`_ on the Hugging
     Face either on-the-fly (lazy download) or during initialization
-    (immediate download) if they are not already there. Of the JSON
-    sidecars (provenance, ROI labels...), only one per atlas is read, for
-    the ROI labels. Their "destrieux" sidecars list 150 labels, including
-    "L Medial_wall" and "R Medial_wall", which have no data: these two are
-    removed, so that the labels match the 148 rows.
+    (immediate download) if they are not already there.
 
-    The region names of the volumetric atlases are also listed in
-    ``get_roi_labels()``:
-
-    >>> dataset = OpenfMIND(root="data/openfmind", atlas="aal")
-    >>> dataset.get_roi_labels()[:2]
-    ['Precentral_L', 'Precentral_R']
+    Of the JSON sidecars (provenance, ROI labels...), only one per atlas is
+    read, for the ROI labels. The "destrieux" sidecars list 150 labels,
+    including "L Medial_wall" and "R Medial_wall", which have no data: these
+    two are removed, so that the labels match the 148 rows.
 
     Runs are read by byte offsets, listed in the parquet index released with
     the shards (``<root>/index/<preprocessing>_<kind>.parquet``, read with
@@ -395,7 +395,7 @@ class OpenfMIND(Dataset):
 
         Parameters
         ----------
-        max_workers: int, default=1
+        max_workers : int, default=1
             Number of concurrent threads to download files (1 thread = 1 file
             download).
         """

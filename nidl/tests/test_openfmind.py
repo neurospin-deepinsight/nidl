@@ -9,6 +9,7 @@
 r"""Unit tests for `nidl.datasets.OpenfMIND`."""
 
 import gzip
+import importlib.util
 import io
 import json
 import os
@@ -26,6 +27,9 @@ from torch.utils.data import DataLoader
 
 from nidl.datasets import OpenfMIND
 from nidl.datasets.openfmind import ENTITIES
+
+# The parquet index needs pyarrow (`pip install nidl[openfmind]`)
+_HAS_PYARROW = importlib.util.find_spec("pyarrow") is not None
 
 # atlas -> number of regions
 ATLASES = {"msdl": 3, "yan100_yeo7": 2, "destrieux": 2}
@@ -118,6 +122,7 @@ def _make_repo(root, kind="timeseries"):
                             index=False)  # fmt: skip
 
 
+@unittest.skipUnless(_HAS_PYARROW, "pyarrow not installed")
 class TestOpenfMIND(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp()
