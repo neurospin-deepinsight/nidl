@@ -60,7 +60,7 @@ Key features
         :class:`~nidl.datasets.OpenBHB` (~4k quality-checked brain T1w MRI 
         uniformly preprocessed),
         :class:`~nidl.datasets.OpenMind` (114k brain MRIs) and
-        :class:`~nidl.datasets.OpenFMind` (45k parcellated fMRI runs).
+        :class:`~nidl.datasets.OpenfMIND` (45k parcellated fMRI runs).
         Bring your own data with :class:`~nidl.datasets.ImageDataFrameDataset`.
 
         .. card-footer::

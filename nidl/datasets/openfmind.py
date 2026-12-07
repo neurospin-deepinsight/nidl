@@ -8,10 +8,11 @@
 
 from __future__ import annotations
 
+import ast
 import gzip
+import json
 import os
 from collections.abc import Callable, Sequence
-from functools import reduce
 from typing import Any, Optional, Union
 
 import nibabel
@@ -19,64 +20,30 @@ import numpy as np
 import pandas as pd
 from torch.utils.data import Dataset
 
+# Data structure
+# --------------
+# The Hugging Face repository stores each run as a .nii.gz file (+ a JSON
+# sidecar) inside uncompressed tar shards (≤3GB):
+#   <preprocessing>/<kind>/atlas-<atlas>/<task_type>/shard-NNNN.tar
+# and a parquet index per (preprocessing, kind) gives, for every file, its
+# BIDS entities, its shard and its byte range inside the shard:
+#   index/<preprocessing>_<kind>.parquet
+#
+# 1. At init, the index rows of the requested atlases are read (`_load_index`)
+#    and the runs joined across atlases: each run gets one (shard, offset,
+#    size) per atlas. The ROI labels come from one JSON sidecar per atlas.
+# 2. At __getitem__, the bytes of the run are read at (offset, size) in its
+#    shard (`_read`): from the local file if the shard was downloaded, else
+#    with an HTTP range request on the Hugging Face (`_read_remote`). They
+#    are then gunzipped and decoded as NIfTI (`_decode`).
+# The tar format is never parsed: the index offsets point at the data.
+
 PREPROCESSINGS = ("preproc", "quasiraw")
 KINDS = ("timeseries", "connectivity")
 TASK_TYPES = ("rest", "task")
-# Atlas -> number of regions (atlases.tsv), the same for every run
-ATLASES = {
-    "aal": 166,  # AAL3 labels (166 non-empty regions)
-    "aicha": 384,
-    "basc064": 64,
-    "basc122": 122,
-    "basc197": 197,
-    "basc325": 325,
-    "basc444": 444,
-    "destrieux": 150,
-    "difumo64": 64,
-    "difumo128": 128,
-    "difumo256": 256,
-    "difumo512": 512,
-    "difumo1024": 1024,
-    "glasser": 360,
-    "harvardoxfordcort": 48,
-    "harvardoxfordsub": 21,
-    "msdl": 39,
-    "pauli": 16,
-    "schaefer100": 100,
-    "schaefer200": 200,
-    "schaefer300": 300,
-    "schaefer400": 400,
-    "schaefer500": 500,
-    "schaefer600": 600,
-    "schaefer800": 800,
-    "schaefer1000": 1000,
-    "schaefer10017n": 100,
-    "schaefer20017n": 200,
-    "schaefer40017n": 400,
-    "schaefer100017n": 1000,
-    "schaefer400tians2": 432,
-    "schaefer400tians3": 450,
-    "smith10": 10,
-    "smith20": 20,
-    "smith70": 70,
-    "tians1": 16,
-    "tians2": 32,
-    "tians3": 50,
-    "yan100_yeo7": 100,
-    "yan100_yeo17": 100,
-    "yan100_kong17": 100,
-    "yan200_yeo7": 200,
-    "yan200_yeo17": 200,
-    "yan200_kong17": 200,
-    "yan400_yeo7": 400,
-    "yan400_yeo17": 400,
-    "yan400_kong17": 400,
-    "yan800_yeo7": 800,
-    "yan800_yeo17": 800,
-    "yan800_kong17": 800,
-    "yeo7": 7,
-    "yeo17": 17,
-}
+# Labels listed in the JSON sidecars that have no row in the data: the
+# volumetric Destrieux atlas has no medial-wall voxels (148 rows, 150 labels)
+_ABSENT_LABELS = {"destrieux": ("L Medial_wall", "R Medial_wall")}
 # BIDS entities identifying a run (columns of the index and of qc.tsv)
 ENTITIES = (
     "dataset", "sub", "ses", "task", "acq", "ce", "dir", "rec", "run",
@@ -85,8 +52,8 @@ ENTITIES = (
 QC_COLUMNS = ("mean_fd", "max_fd", "frac_fd_above_threshold", "n_volumes")
 
 
-class OpenFMind(Dataset):
-    """Open-fMIND dataset [1]_, read from tar shards without `webdataset`.
+class OpenfMIND(Dataset):
+    """Open-fMIND dataset [1]_.
 
     Open-fMIND is a large-scale fMRI corpus for pretraining brain foundation
     models: 45,731 runs (6,044 hours of scanning) of 11,379 subjects from 322
@@ -129,34 +96,28 @@ class OpenFMind(Dataset):
           array of shape `(n_rois, n_rois)`.
 
     atlas : str or sequence of str, default="schaefer400"
-        Atlases to load, with their number of regions:
+        Atlases to load, among the 52 atlases of the parquet index (an
+        unknown atlas raises an error listing them): "aal" (AAL3 labels),
+        "aicha", "basc<N>", "destrieux", "difumo<N>" (probabilistic),
+        "glasser", "harvardoxfordcort", "harvardoxfordsub", "msdl"
+        (probabilistic), "pauli", "schaefer<N>" (7-network order),
+        "schaefer<N>17n" (17-network order), "schaefer400tians<S>",
+        "smith<N>" (ICA maps), "tians<S>", "yan<N>_<networks>", "yeo7" and
+        "yeo17". See `get_atlases` for the full list and the references.
 
-        - "aal": 166 (AAL3, without its 4 labels empty by design)
-        - "aicha": 384
-        - "basc064", "basc122", "basc197", "basc325", "basc444": 64 to 444
-        - "destrieux": 150
-        - "difumo64", "difumo128", "difumo256", "difumo512", "difumo1024":
-          64 to 1024 (probabilistic)
-        - "glasser": 360
-        - "harvardoxfordcort": 48, "harvardoxfordsub": 21
-        - "msdl": 39 (probabilistic)
-        - "pauli": 16
-        - "schaefer<N>" (7 networks) with N in 100, 200, 300, 400, 500, 600,
-          800 and 1000, "schaefer<N>17n" (17 networks) with N in 100, 200,
-          400 and 1000: N regions
-        - "schaefer400tians2": 432, "schaefer400tians3": 450 (Schaefer 400
-          + Tian subcortex)
-        - "smith10", "smith20", "smith70": 10 to 70 (ICA maps)
-        - "tians1": 16, "tians2": 32, "tians3": 50
-        - "yan<N>_<networks>" with N in 100, 200, 400 and 800 and networks
-          in "yeo7", "yeo17" and "kong17": N regions
-        - "yeo7": 7, "yeo17": 17
+        The number of regions (`n_rois`) and their names (`get_roi_labels`)
+        are read from the JSON sidecars. They are the same for every run:
+        regions outside the field of view of a run are kept, with a zero
+        signal (their connectivity is 0, except 1 on the diagonal). The
+        DiFuMo labels are not unique (e.g. "Cerebellum VIIb" twice in
+        "difumo256"). A string returns a single array per item; a sequence
+        returns a dict {atlas: array} per item, holding the same run seen
+        through several parcellations.
 
-        The number of regions is the same for every run: regions outside the
-        field of view of a run are kept, with a zero signal. A string returns
-        a single array per item; a sequence returns a dict {atlas: array} per
-        item, holding the same run seen through several parcellations. See
-        `get_atlases` for the references.
+        .. note::
+            "schaefer400" and "schaefer40017n" are the same parcels in two
+            orders (7 and 17 networks): their features do not match
+            one-to-one.
 
     task_type : None, {"rest", "task"}, default=None
         Keep only resting-state ("rest") or task ("task") runs. None keeps
@@ -206,13 +167,17 @@ class OpenFMind(Dataset):
     runs : pandas.DataFrame
         Metadata of the selected runs, one row per item (in the same order):
         ``task_type``, the BIDS entities and the motion estimates of
-        ``qc.tsv`` (NaN when missing).
+        ``qc.tsv`` (NaN when missing). The columns ``<atlas>_shard``,
+        ``<atlas>_offset`` and ``<atlas>_size`` locate the run of each atlas
+        in the shards.
+    n_rois : dict of int
+        Number of regions of each atlas, {atlas: n_rois}.
 
     Examples
     --------
     Denoised Schaefer-400 resting-state timeseries:
 
-    >>> dataset = OpenFMind(root="data/openfmind", atlas="schaefer400",
+    >>> dataset = OpenfMIND(root="data/openfmind", atlas="schaefer400",
     ...                     task_type="rest")
     >>> ts = dataset[0]
     >>> print(ts.shape)
@@ -225,7 +190,7 @@ class OpenFMind(Dataset):
     ...     n = min(v.shape[-1] for v in views.values())
     ...     start = np.random.randint(0, n - length + 1)
     ...     return {a: v[:, start:start + length] for a, v in views.items()}
-    >>> dataset = OpenFMind(
+    >>> dataset = OpenfMIND(
     ...     root="data/openfmind",
     ...     atlas=("schaefer400", "difumo256"),
     ...     query="n_volumes >= 100",
@@ -237,7 +202,7 @@ class OpenFMind(Dataset):
 
     Connectivity matrices of low-motion runs, with their dataset of origin:
 
-    >>> dataset = OpenFMind(
+    >>> dataset = OpenfMIND(
     ...     root="data/openfmind",
     ...     kind="connectivity",
     ...     atlas="difumo64",
@@ -253,8 +218,18 @@ class OpenFMind(Dataset):
     The data are downloaded exclusively from the `Open-fMIND repository
     <https://huggingface.co/datasets/cbarbano/open-fmind>`_ on the Hugging
     Face either on-the-fly (lazy download) or during initialization
-    (immediate download) if they are not already there. Only the runs are
-    read: the JSON sidecars (provenance, ROI labels...) are skipped.
+    (immediate download) if they are not already there. Of the JSON
+    sidecars (provenance, ROI labels...), only one per atlas is read, for
+    the ROI labels. Their "destrieux" sidecars list 150 labels, including
+    "L Medial_wall" and "R Medial_wall", which have no data: these two are
+    removed, so that the labels match the 148 rows.
+
+    The region names of the volumetric atlases are also listed in
+    ``get_roi_labels()``:
+
+    >>> dataset = OpenfMIND(root="data/openfmind", atlas="aal")
+    >>> dataset.get_roi_labels()[:2]
+    ['Precentral_L', 'Precentral_R']
 
     Runs are read by byte offsets, listed in the parquet index released with
     the shards (``<root>/index/<preprocessing>_<kind>.parquet``, read with
@@ -305,11 +280,13 @@ class OpenFMind(Dataset):
         # A dict per item only makes sense when loading several atlases
         self._as_dict = not isinstance(atlas, str)
 
-        runs, self.shards, locations = self._load_index()
+        # 1. One row per run: its metadata and, for every atlas, where it is
+        # stored (shard and byte range)
+        runs, sidecars = self._load_index()
+        # 2. Filter the runs (subjects, query on the metadata)
         keep = self._select(runs, subjects, query)
         self.runs = runs[keep].reset_index(drop=True)
-        # (n_atlases, n_runs) arrays: cheap to pickle to DataLoader workers
-        self._shard, self._offset, self._size = (a[:, keep] for a in locations)
+        # 3. Check the requested target(s) exist in the metadata
         if self.target is not None:
             missing = (
                 {self.target}
@@ -322,10 +299,15 @@ class OpenFMind(Dataset):
                     f"Unknown target {sorted(missing)}, expected among "
                     f"{list(self.runs.columns)}"
                 )
-        if not self.streaming:  # fetch all the needed shards if not there
+        # 4. Without streaming, download the whole shards now
+        if not self.streaming:
             self.download_shards(max_workers=max_workers)
-        # shard index -> file descriptor, or -1 if read from the Hugging Face
-        self._handles: dict[int, int] = {}
+        # Shard path -> open file descriptor, or -1 if the shard is not
+        # local (then read from the Hugging Face). Opened lazily by `_read`.
+        self._handles: dict[str, int] = {}
+        # 5. ROI labels (and so n_rois), read from one sidecar per atlas
+        self._roi_labels = self._load_roi_labels(sidecars)
+        self.n_rois = {a: len(ls) for a, ls in self._roi_labels.items()}
 
     def __len__(self) -> int:
         return len(self.runs)
@@ -347,16 +329,11 @@ class OpenFMind(Dataset):
         target : Any, optional
             Only if `target` is not None.
         """
-        views = {
-            atlas: self._decode(
-                self._read(
-                    int(self._shard[i, idx]),
-                    int(self._offset[i, idx]),
-                    int(self._size[i, idx]),
-                )
-            )
-            for i, atlas in enumerate(self.atlases)
-        }
+        if idx < 0:
+            idx += len(self)
+        if not 0 <= idx < len(self):
+            raise IndexError(f"index {idx} out of range [0, {len(self)})")
+        views = self._load_views(idx)
         data = views if self._as_dict else views[self.atlases[0]]
         if self.transforms is not None:
             data = self.transforms(data)
@@ -374,7 +351,7 @@ class OpenFMind(Dataset):
 
     def __str__(self) -> str:
         return (
-            f"OpenFMind(root={self.root!r}, "
+            f"OpenfMIND(root={self.root!r}, "
             f"preprocessing={self.preprocessing!r}, kind={self.kind!r}, "
             f"atlases={self.atlases}, task_type={self.task_type!r}, "
             f"n_runs={len(self)})"
@@ -422,11 +399,12 @@ class OpenFMind(Dataset):
             Number of concurrent threads to download files (1 thread = 1 file
             download).
         """
-        missing = [
-            self.shards[shard]
-            for shard in np.unique(self._shard)
-            if not os.path.isfile(self._shard_path(shard))
-        ]
+        shards = pd.unique(
+            self.runs[[f"{a}_shard" for a in self.atlases]].to_numpy().ravel()
+        )
+        missing = sorted(
+            str(s) for s in shards if not os.path.isfile(self._shard_path(s))
+        )
         if not missing:
             return
         try:
@@ -480,26 +458,43 @@ class OpenFMind(Dataset):
         path = os.path.join(self.root, "LICENSES.tsv")
         return pd.read_csv(self.get_or_download_file(path), sep="\t")
 
-    def _load_index(
-        self,
-    ) -> tuple[pd.DataFrame, list[str], tuple[np.ndarray, ...]]:
+    def get_roi_labels(self) -> Union[list[str], dict[str, list[str]]]:
+        """Region names of the atlas of this dataset, in the order of the
+        rows of the returned arrays (the same for all the runs), read from
+        the JSON sidecars.
+
+        Returns
+        -------
+        labels : list of str or dict of list of str
+            The region names if `atlas` is a string, or a dict
+            {atlas: region names} if it is a sequence (as the items).
+        """
+        labels = {a: list(names) for a, names in self._roi_labels.items()}
+        return labels if self._as_dict else labels[self.atlases[0]]
+
+    def _load_index(self) -> tuple[pd.DataFrame, pd.DataFrame]:
         """Read the runs of the requested atlases from the parquet index.
 
         Returns
         -------
         runs : pandas.DataFrame
-            One row per run available in all the requested atlases.
-        shards : list of str
-            Paths of the shards, relative to `root`.
-        locations : tuple of 3 arrays of shape (n_atlases, n_runs)
-            Shard index, byte offset and size of each run in each atlas.
+            One row per run available in all the requested atlases: its
+            metadata and the ``<atlas>_shard``, ``<atlas>_offset`` and
+            ``<atlas>_size`` of its file in each atlas.
+        sidecars : pandas.DataFrame
+            ``shard``, ``offset`` and ``size`` of one JSON sidecar per atlas
+            (index), as they all list the same ROI labels.
         """
+        # One index row per file: the data (.nii.gz) and the sidecars (.json)
         path = self.get_or_download_file(
             os.path.join(
                 self.root, "index", f"{self.preprocessing}_{self.kind}.parquet"
             )
         )
-        filters = [("atlas", "in", self.atlases), ("ext", "==", "nii.gz")]
+        filters = [
+            ("atlas", "in", self.atlases),
+            ("ext", "in", ("nii.gz", "json")),
+        ]
         if self.task_type is not None:
             filters.append(("task_type", "==", self.task_type))
         try:
@@ -507,8 +502,8 @@ class OpenFMind(Dataset):
             # read out of the ~4.7M rows of the index
             index = pd.read_parquet(
                 path,
-                columns=["atlas", "task_type", *ENTITIES, "shard", "offset",
-                         "size"],
+                columns=["atlas", "task_type", *ENTITIES, "ext", "shard",
+                         "offset", "size"],
                 filters=filters,
             )  # fmt: skip
         except ImportError as e:
@@ -517,38 +512,133 @@ class OpenFMind(Dataset):
                 "package is not installed. Please run 'pip install pyarrow' "
                 "first."
             ) from e
+        # An atlas without rows: unknown, or no run of this task_type
         missing = set(self.atlases) - set(index["atlas"].unique())
-        if missing:  # the atlases themselves are checked by `_parse_atlas`
+        if missing:
+            available = sorted(
+                pd.read_parquet(path, columns=["atlas"])["atlas"].unique()
+            )
+            unknown = sorted(missing - set(available))
+            if unknown:
+                raise ValueError(
+                    f"Unknown atlas {unknown}, expected among {available}"
+                )
             raise ValueError(
                 f"No run of the atlas {sorted(missing)} in {path} with "
                 f"task_type={self.task_type!r}"
             )
+        # Shard paths as a categorical: stored once, as integer codes
+        index["shard"] = index["shard"].astype("category")
+        location = ["shard", "offset", "size"]
+        # Keep one sidecar per atlas (they all list the same ROI labels);
+        # the other rows locate the data of the runs
+        is_json = (index.pop("ext") == "json").to_numpy()
+        sidecars = (
+            index[is_json]
+            .drop_duplicates("atlas")
+            .set_index("atlas")[location]
+        )
+        index = index[~is_json]
 
-        # Join the atlases on the run (BIDS entities) and keep the runs
-        # available for all of them
+        # One column block per atlas, indexed by the run (BIDS entities).
+        # The task type is the same for all the atlases: taken once.
         per_atlas = [
-            index[index["atlas"] == a].set_index(list(ENTITIES))
+            index[index["atlas"] == a]
+            .set_index(list(ENTITIES))[location]
+            .add_prefix(f"{a}_")
             for a in self.atlases
         ]
-        common = reduce(
-            lambda x, y: x.intersection(y), (d.index for d in per_atlas)
-        ).sort_values()
-        per_atlas = [d.loc[common] for d in per_atlas]
-        codes, shards = pd.factorize(
-            pd.concat([d["shard"] for d in per_atlas])
+        task_type = (
+            index[index["atlas"] == self.atlases[0]]
+            .set_index(list(ENTITIES))["task_type"]
+        )  # fmt: skip
+        # Inner join: keep the runs available for all the atlases
+        runs = (
+            pd.concat([task_type, *per_atlas], axis=1, join="inner")
+            .sort_index()
+            .reset_index()
         )
-        locations = (
-            codes.reshape(len(self.atlases), -1).astype(np.int32),
-            np.stack([d["offset"].to_numpy(np.int64) for d in per_atlas]),
-            np.stack([d["size"].to_numpy(np.int64) for d in per_atlas]),
-        )
-
-        runs = per_atlas[0][["task_type"]].reset_index()
+        # Add the motion estimates (qc.tsv), and put the locations last
         runs = runs.merge(
             self.get_qc()[[*ENTITIES, *QC_COLUMNS]], on=list(ENTITIES),
             how="left",
         )  # fmt: skip
-        return runs, list(shards), locations
+        locations = [c for d in per_atlas for c in d.columns]
+        runs = runs[[c for c in runs if c not in locations] + locations]
+        return runs, sidecars
+
+    def _load_roi_labels(self, sidecars: pd.DataFrame) -> dict[str, list[str]]:
+        """ROI labels of each atlas, from one of its JSON sidecars, without
+        the labels absent from the data (see `_ABSENT_LABELS`)."""
+        labels = {}
+        for atlas in self.atlases:
+            shard, offset, size = sidecars.loc[atlas]
+            sidecar = json.loads(self._read(shard, int(offset), int(size)))
+            names = sidecar.get("ROILabels")
+            if names is None:
+                raise ValueError(
+                    f"No ROILabels in the sidecar of the atlas {atlas!r} "
+                    f"({shard})"
+                )
+            if isinstance(names, str):  # a stringified list
+                names = ast.literal_eval(names)
+            absent = set(_ABSENT_LABELS.get(atlas, ()))
+            labels[atlas] = [str(n) for n in names if n not in absent]
+        return labels
+
+    def _load_views(self, idx: int) -> dict[str, np.ndarray]:
+        """Read, decode and check the run `idx` in every atlas."""
+        # The same run, at its own byte range in each atlas's shard
+        row = self.runs.iloc[idx]
+        views = {
+            atlas: self._decode(
+                self._read(
+                    row[f"{atlas}_shard"],
+                    int(row[f"{atlas}_offset"]),
+                    int(row[f"{atlas}_size"]),
+                )
+            )
+            for atlas in self.atlases
+        }
+        try:
+            self._check(views)
+        except ValueError as e:
+            raise ValueError(
+                f"Corrupted run {idx} ({self._describe(idx)}): {e}"
+            ) from None
+        return views
+
+    def _check(self, views: dict[str, np.ndarray]):
+        """Raise a ValueError if the arrays of a run are not valid."""
+        for atlas, data in views.items():
+            n_rois = self.n_rois[atlas]
+            expected = (
+                (n_rois, n_rois) if self.kind == "connectivity" else (n_rois,)
+            )
+            if data.shape[: len(expected)] != expected:
+                raise ValueError(
+                    f"{atlas}: shape {data.shape}, expected {n_rois} regions"
+                )
+            if data.shape[1] == 0:
+                raise ValueError(f"{atlas}: no time point")
+            if not np.isfinite(data).all():
+                raise ValueError(f"{atlas}: non-finite values")
+        if self.kind != "timeseries":
+            return
+        lengths = {data.shape[1] for data in views.values()}
+        if len(lengths) > 1:
+            raise ValueError(
+                "The atlases have different numbers of time points: "
+                f"{ {a: d.shape[1] for a, d in views.items()} }"
+            )
+
+    def _describe(self, idx: int) -> str:
+        """Short name of a run, for the messages."""
+        row = self.runs.iloc[idx]
+        return "_".join(
+            [row["dataset"]]
+            + [f"{e}-{row[e]}" for e in ENTITIES[1:] if row[e]]
+        )
 
     def _select(
         self,
@@ -573,18 +663,23 @@ class OpenFMind(Dataset):
             keep &= runs.index.isin(runs.query(query).index)
         return keep
 
-    def _shard_path(self, shard: int) -> str:
-        return os.path.join(self.root, self.shards[shard])
+    def _shard_path(self, shard: str) -> str:
+        return os.path.join(self.root, shard)
 
-    def _read(self, shard: int, offset: int, size: int) -> bytes:
+    def _read(self, shard: str, offset: int, size: int) -> bytes:
+        """Read `size` bytes at `offset` in a shard (path relative to
+        `root`): from the local file if there, otherwise from the Hugging
+        Face."""
+        # Open each shard once per process, and keep it open
         fd = self._handles.get(shard)
         if fd is None:
             path = self._shard_path(shard)
             fd = os.open(path, os.O_RDONLY) if os.path.isfile(path) else -1
             self._handles[shard] = fd
-        if fd < 0:
+        if fd < 0:  # shard not downloaded: streaming
             return self._read_remote(shard, offset, size)
-        # Unbuffered positional reads on raw file descriptors
+        # Unbuffered positional reads on raw file descriptors (no seek, so
+        # safe with threads); pread may return fewer bytes: loop until done
         chunks, n_read = [], 0
         while n_read < size:
             chunk = os.pread(fd, size - n_read, offset + n_read)
@@ -601,9 +696,8 @@ class OpenFMind(Dataset):
             os.posix_fadvise(fd, offset, size, os.POSIX_FADV_DONTNEED)
         return chunks[0] if len(chunks) == 1 else b"".join(chunks)
 
-    def _read_remote(self, shard: int, offset: int, size: int) -> bytes:
+    def _read_remote(self, filename: str, offset: int, size: int) -> bytes:
         """Read a byte range of a shard on the HF (HTTP range request)."""
-        filename = self.shards[shard]
         try:
             from huggingface_hub import hf_hub_url
             from huggingface_hub.utils import (
@@ -623,6 +717,8 @@ class OpenFMind(Dataset):
             repo_type="dataset",
             revision=self.REVISION,
         )
+        # Only the bytes of the run are downloaded (HTTP 206 Partial
+        # Content); retried with backoff on rate limits and server errors
         headers = build_hf_headers()
         headers["Range"] = f"bytes={offset}-{offset + size - 1}"
         response = http_backoff(
@@ -644,10 +740,13 @@ class OpenFMind(Dataset):
         """Decode a .nii(.gz) run to `(n_rois, n_timepoints)` (timeseries,
         stored as `(n_rois, 1, 1, n_timepoints)`) or `(n_rois, n_rois)`
         (connectivity, stored as `(n_rois, n_rois, 1, 1)`)."""
-        if buf[:2] == b"\x1f\x8b":
+        if buf[:2] == b"\x1f\x8b":  # gzip magic number
             buf = gzip.decompress(buf)
+        # Parsed in memory: nothing is written to disk
         image = nibabel.Nifti1Image.from_bytes(buf)
         data = np.asarray(image.dataobj, dtype=np.float32)
+        # Drop the singleton axes: (n_rois, 1, 1, T) -> (n_rois, T) and
+        # (n_rois, n_rois, 1, 1) -> (n_rois, n_rois)
         return data.reshape(data.shape[0], -1)
 
     @staticmethod
@@ -666,17 +765,16 @@ class OpenFMind(Dataset):
 
     @staticmethod
     def _parse_atlas(atlas: Union[str, Sequence[str]]) -> list[str]:
+        """Normalized atlas names (checked against the index later)."""
         atlases = [atlas] if isinstance(atlas, str) else list(atlas)
-        atlases = [a.lower().removeprefix("atlas-") for a in atlases]
-        if (
-            not atlases
-            or not set(atlases) <= set(ATLASES)
-            or len(set(atlases)) != len(atlases)
-        ):
+        if not atlases or not all(isinstance(a, str) for a in atlases):
             raise ValueError(
-                f"atlas must be one or several distinct atlases among "
-                f"{list(ATLASES)}, got {atlas!r}"
+                f"atlas must be a string or a non-empty sequence of strings, "
+                f"got {atlas!r}"
             )
+        atlases = [a.lower().removeprefix("atlas-") for a in atlases]
+        if len(set(atlases)) != len(atlases):
+            raise ValueError(f"atlas has duplicates: {atlas!r}")
         return atlases
 
 
