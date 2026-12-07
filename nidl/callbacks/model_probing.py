@@ -13,6 +13,7 @@ from typing import Union
 
 import pytorch_lightning as pl
 import torch
+from pytorch_lightning.utilities import move_data_to_device
 from sklearn.base import BaseEstimator as sk_BaseEstimator
 from sklearn.metrics import check_scoring
 from sklearn.utils.validation import check_array
@@ -374,10 +375,9 @@ class ModelProbingCallback(pl.Callback):
         try:
             with torch.no_grad():
                 for batch_idx, batch in enumerate(pbar):
-                    # Move batch the same way Lightning would
-                    batch = trainer.strategy.batch_to_device(
-                        batch, pl_module.device, dataloader_idx=0
-                    )
+                    # Move the batch to the device only so the
+                    # estimator's batch hooks do not apply.
+                    batch = move_data_to_device(batch, pl_module.device)
                     out = pl_module.transform_step_with_targets(
                         batch, batch_idx=batch_idx
                     )

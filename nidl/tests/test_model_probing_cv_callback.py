@@ -137,6 +137,23 @@ class TestModelProbingCVIntegration(unittest.TestCase):
             acc = trainer.callback_metrics[key].item()
             self.assertGreaterEqual(acc, 0.9)
 
+    def test_probe_batches_skip_the_estimator_batch_hooks(self):
+        """The probe's batches are only moved to the device: the estimator's
+        `on_after_batch_transfer` (e.g. GPU augmentation of the training
+        batches) is not applied to them."""
+        calls = []
+
+        class HookedModule(DummyEmbeddingModule):
+            def on_after_batch_transfer(self, batch, dataloader_idx):
+                calls.append(dataloader_idx)
+                return batch
+
+        callback = self._build_callback(scoring="accuracy", cv=3, every_n_train_epochs=1)
+        trainer = self._build_trainer(accelerator="cpu", devices=1, callbacks=[callback])
+        trainer.fit(HookedModule(input_dim=2), train_dataloaders=self.dataloader)
+        self.assertEqual(len(calls), 2)  # the 2 training batches only
+        self.assertIn("fold0/test_score", trainer.callback_metrics)
+
     # ------------------------------------------------------------------
     # Single CPU, test epoch end + prefix
     # ------------------------------------------------------------------
