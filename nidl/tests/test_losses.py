@@ -7,6 +7,7 @@
 ##########################################################################
 
 import unittest
+from unittest import mock
 
 import numpy as np
 import torch
@@ -162,6 +163,42 @@ class TestSSLLosses(unittest.TestCase):
             # negative values
             loss = YAwareInfoNCE(bandwidth=-np.eye(3))
             loss(z1, z2, labels)
+
+    @staticmethod
+    def _yaware_target_weights(loss_fn, z1, z2, labels):
+        """ Recover the [2N, 2N] target weights used by YAwareInfoNCE.
+
+        The loss is linear in the log-softmax matrix L:
+        loss = -1/N * sum(W * L), so W = -N * d(loss)/dL. We replace L by a
+        leaf tensor and read W from its gradient, without re-implementing
+        the loss.
+        """
+        n = len(z1)
+        log_probs = torch.zeros(2 * n, 2 * n, dtype=torch.float64,
+                                requires_grad=True)
+        with mock.patch("torch.nn.functional.log_softmax",
+                        side_effect=lambda *args, **kwargs: log_probs):
+            loss_fn(z1, z2, labels=labels).backward()
+        return -n * log_probs.grad.numpy()
+
+    def test_yaware_weights_normalization(self):
+        """ Each anchor's target weights form a probability distribution
+        (rows sum to 1), even when labels have uneven density.
+        """
+        torch.manual_seed(0)
+        n = 6
+        z1, z2 = torch.rand(n, 4), torch.rand(n, 4)
+        # dense cluster at 0, isolated outlier at 10: row sums of the
+        # kernel differ, so row and column normalization disagree.
+        labels = torch.tensor([0., 0., 0., 0.5, 3., 10.]).reshape(-1, 1)
+        loss_fn = YAwareInfoNCE(bandwidth=1.0)
+        weights = self._yaware_target_weights(loss_fn, z1, z2, labels)
+        assert np.allclose(np.diag(weights), 0)
+        assert (weights >= 0).all()
+        assert np.allclose(weights.sum(axis=1), 1), (
+            f"Rows of y-Aware weights should sum to 1, got "
+            f"{weights.sum(axis=1)}"
+        )
 
     def test_eq_yaware_infonce(self):
         """ Test that YAwareInfoNCE is equal to InfoNCE when no labels are provided.
