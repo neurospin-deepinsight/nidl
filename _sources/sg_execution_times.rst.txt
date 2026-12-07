@@ -6,7 +6,7 @@
 
 Computation times
 =================
-**80:43.927** total execution time for 10 files **from all galleries**:
+**72:53.688** total execution time for 10 files **from all galleries**:
 
 .. container::
 
@@ -33,32 +33,32 @@ Computation times
      - Time
      - Mem (MB)
    * - :ref:`sphx_glr_auto_examples_plot_dcl_vs_simclr.py` (``../examples/plot_dcl_vs_simclr.py``)
-     - 55:05.602
-     - 1244.2
+     - 37:17.290
+     - 1238.0
    * - :ref:`sphx_glr_auto_examples_plot_metrics_callback.py` (``../examples/plot_metrics_callback.py``)
-     - 07:08.889
-     - 2385.6
+     - 10:14.232
+     - 2414.3
    * - :ref:`sphx_glr_auto_examples_plot_yaware_openbhb.py` (``../examples/plot_yaware_openbhb.py``)
-     - 04:14.833
-     - 124.2
+     - 05:59.820
+     - 123.1
    * - :ref:`sphx_glr_auto_examples_plot_barlowtwins_openbhb.py` (``../examples/plot_barlowtwins_openbhb.py``)
-     - 04:12.647
-     - 125.0
+     - 05:35.545
+     - 123.2
    * - :ref:`sphx_glr_auto_examples_plot_model_probing.py` (``../examples/plot_model_probing.py``)
-     - 03:31.678
-     - 185.7
+     - 05:17.610
+     - 181.6
    * - :ref:`sphx_glr_auto_examples_plot_ijepa_medmnist.py` (``../examples/plot_ijepa_medmnist.py``)
-     - 02:27.789
-     - 822.0
+     - 03:38.719
+     - 667.8
    * - :ref:`sphx_glr_auto_examples_plot_openbhb.py` (``../examples/plot_openbhb.py``)
-     - 02:26.185
-     - 1426.6
+     - 02:28.191
+     - 1381.5
    * - :ref:`sphx_glr_auto_examples_plot_openbhb_hydra.py` (``../examples/plot_openbhb_hydra.py``)
-     - 00:59.686
-     - 169.2
+     - 01:18.281
+     - 177.8
    * - :ref:`sphx_glr_auto_examples_plot_simclr_mnist.py` (``../examples/plot_simclr_mnist.py``)
-     - 00:36.619
-     - 135.4
+     - 01:03.1000
+     - 135.7
    * - :ref:`sphx_glr_auto_examples_plot_comm_openmind.py` (``../examples/plot_comm_openmind.py``)
      - 00:00.000
      - 0.0
