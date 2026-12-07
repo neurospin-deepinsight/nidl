@@ -163,7 +163,7 @@ class OpenMind(Dataset):
         {modality: image} per item, see `group_by`.
 
     target : None, str or list of str, default=None
-        Phenotype(s) returned with each item, among "age" (float, years), 
+        Phenotype(s) returned with each item, among "age" (float, years),
         "sex" ("female" or "male"), "bmi" (float),
         "race" ("white/caucasian", "african american/black", "asian" or
         "multiracial/mixed"), "handedness" ("right", "left" or
