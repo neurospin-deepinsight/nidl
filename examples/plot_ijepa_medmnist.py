@@ -92,7 +92,7 @@ img_size = 64
 load_pretrained = True
 # Fill these two values once a checkpoint is published on HF
 hf_repo_id = "neurospin/nidl_example_ijepa_medmnist"
-hf_checkpoint = "nidl_example_ijepa_medmnist.pt"
+hf_checkpoint = "nidl_example_ijepa_medmnist_v2.pt"
 
 # %%
 # Reproducibility and training configuration
