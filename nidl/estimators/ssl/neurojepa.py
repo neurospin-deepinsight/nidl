@@ -532,8 +532,7 @@ def foreground_aware_jepa_loss(
 
 
 class NeuroJEPA(TransformerMixin, BaseEstimator):
-    """Implementation of Neuro-JEPA [1]_, adapted from the official
-    code [2]_.
+    """Implementation of Neuro-JEPA [1]_.
 
     This estimator predicts the representations of missing parts
     of the input (here: 3D brain MRI patches) from a visible context, using
@@ -566,7 +565,7 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
           D_patches=..., H_patches=..., W_patches=...)`` and returning
           ``(x, moe_scores)``. The MLP of each block must be in
           ``block.mlp``: the router bias is only updated for blocks where it
-          is a :class:`~nidl.backbones.volume.vit3d_moe.MoE`;
+          is a ``MoE``;
         - ``norm``: final normalization layer.
 
         A ``TypeError`` is raised if one of them is missing.

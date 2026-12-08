@@ -523,16 +523,13 @@ class IJEPA(TransformerMixin, BaseEstimator):
         Parameters
         ----------
         x : torch.Tensor
-            Input tensor of shape ``(B, N, D)``, where:
-                - ``B`` is the batch size,
-                - ``N`` is the number of input patches,
-                - ``D`` is the embedding dimension.
+            Input tensor of shape ``(B, N, D)``, with ``B`` the batch size,
+            ``N`` the number of input patches and ``D`` the embedding
+            dimension.
 
         masks : torch.Tensor
-            Tensor of shape``(M, B, K)`` where:
-                - ``M`` is the number of blocks,
-                - ``B`` is the batch size,
-                - ``K`` is the number of patches to keep.
+            Tensor of shape ``(M, B, K)``, with ``M`` the number of blocks,
+            ``B`` the batch size and ``K`` the number of patches to keep.
             Each tensor contains the indices of the patches to retain in each
             sample of the batch.
 
