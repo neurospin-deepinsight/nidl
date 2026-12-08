@@ -707,6 +707,18 @@ class TestMRIIntensityAugmentations(unittest.TestCase):
 
 
 class TestZNormalization(unittest.TestCase):
+    def test_torch_keeps_dtype_and_device(self):
+        devices = ["cpu"] + (["cuda"] if torch.cuda.is_available() else [])
+        for device in devices:
+            for dtype in [torch.float32, torch.float64]:
+                x = torch.rand(2, 8, 8, 8, dtype=dtype, device=device)
+                out = ZNormalization()(x)
+                self.assertEqual(out.dtype, dtype)
+                self.assertEqual(out.device, x.device)
+                self.assertTrue(torch.allclose(
+                    out[0].mean(), torch.zeros((), dtype=dtype, device=device),
+                    atol=1e-5))
+
     def setUp(self):
         self.shape_3d = (10, 10, 10)
         self.shape_4d = (3, 10, 10, 10)
@@ -912,6 +924,56 @@ class TestCropForeground(unittest.TestCase):
 class TestCropOrPad(unittest.TestCase):
     def setUp(self):
         self.shape_3d = (16, 29, 32)
+
+    def test_torch_padding_matches_numpy(self):
+        """Tensors are padded with torch (no numpy round trip) and give the
+        same output as numpy arrays."""
+        devices = ["cpu"] + (["cuda"] if torch.cuda.is_available() else [])
+        for mode in ["constant", "edge", "reflect", "wrap", "symmetric"]:
+            for shape in [(30, 50, 28), (2, 30, 50, 28), (2, 70, 20, 64)]:
+                x = np.random.rand(*shape).astype(np.float32)
+                transform = CropOrPad((40, 40, 40), padding_mode=mode)
+                expected = transform(x)
+                for device in devices:
+                    out = transform(torch.from_numpy(x).to(device))
+                    self.assertIsInstance(out, torch.Tensor)
+                    self.assertEqual(out.device.type, device)
+                    self.assertTrue(np.array_equal(out.cpu().numpy(), expected))
+
+    def test_torch_padding_does_not_use_numpy(self):
+        """Constant padding of a tensor stays in torch."""
+        x = torch.rand(1, 24, 24, 24)
+        with patch("numpy.pad", side_effect=AssertionError("np.pad called")):
+            out = CropOrPad((32, 32, 32), constant_values=1.0)(x)
+        self.assertEqual(tuple(out.shape), (1, 32, 32, 32))
+        self.assertTrue(torch.all(out[:, :4] == 1.0))
+
+    def test_large_reflect_wrap_padding_matches_numpy(self):
+        """'reflect'/'wrap' pads larger than the dimension match numpy."""
+        x = np.random.rand(4, 30, 30).astype(np.float32)
+        for mode in ["reflect", "wrap", "symmetric"]:
+            transform = CropOrPad((20, 30, 30), padding_mode=mode)
+            out = transform(torch.from_numpy(x))
+            self.assertTrue(np.array_equal(out.numpy(), transform(x)))
+
+    def test_torch_padding_exact_for_integers(self):
+        """Non-constant modes copy integer values exactly (no float cast)."""
+        x = np.random.randint(-2**62, 2**62, (2, 4, 5, 6), dtype=np.int64)
+        x[0, 0, 0, 0] = 2**53 + 1
+        for mode in ["edge", "reflect", "wrap", "symmetric"]:
+            transform = CropOrPad((7, 9, 11), padding_mode=mode)
+            out = transform(torch.from_numpy(x))
+            self.assertEqual(out.dtype, torch.int64)
+            self.assertTrue(np.array_equal(out.numpy(), transform(x)))
+
+    def test_torch_output_is_a_copy(self):
+        """Like numpy, the output never shares memory with the input."""
+        for mode in ["constant", "edge"]:
+            for target in [(4, 5, 6), (2, 3, 4), (6, 7, 8)]:
+                x = torch.zeros(4, 5, 6)
+                out = CropOrPad(target, padding_mode=mode)(x)
+                out += 1
+                self.assertEqual(x.sum().item(), 0)
 
     def _generate_data(self, shape, kind='np', fill_value=1):
         if kind == 'np':

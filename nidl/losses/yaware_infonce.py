@@ -485,7 +485,7 @@ class YAwareInfoNCE(nn.Module):
             weights = weights * (
                 1 - np.eye(2 * n, dtype=float)
             )  # Put zeros on the diagonal
-            weights /= weights.sum(axis=1)
+            weights /= weights.sum(axis=1, keepdims=True)  # rows sum to 1
             log_sim_z = nn.functional.log_softmax(sim_z, dim=1)
             loss = (
                 -1.0

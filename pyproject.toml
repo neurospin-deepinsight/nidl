@@ -25,7 +25,7 @@ dependencies = [
     "torchvision",
     "toml",
     "pandas",
-    "scikit-learn <= 1.7.0",
+    "scikit-learn",
     "simpleitk",
     "nibabel",
     "einops",
@@ -38,6 +38,7 @@ plugins = [
     "surfify",
 ]
 openbhb = ["huggingface_hub"]
+openfmind = ["huggingface_hub", "pyarrow"]
 doc = [
     "docutils>=0.17",
     "furo>=2024.8.6",

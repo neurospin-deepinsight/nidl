@@ -105,9 +105,13 @@ class YAwareContrastiveLearning(TransformerMixin, BaseEstimator):
         optimization or not.
     optimizer_kwargs : dict or None, default=None
         Extra named arguments for the optimizer.
-    lr_scheduler : {"none", "warmup_cosine"}, LRSchedulerPLType or None,\
+    lr_scheduler : {"none", "warmup_cosine", "warmup_stable_decay"}, \
+        LRSchedulerPLType or None, \
         default="warmup_cosine"
-        Learning rate scheduler to use.
+        Learning rate scheduler to use: linear warmup followed by a cosine
+        decay ("warmup_cosine") or by a constant learning rate and a final
+        decay ("warmup_stable_decay", see
+        :class:`~nidl.utils.LinearWarmupStableDecayLR`).
     lr_scheduler_kwargs : dict or None, default=None
         Extra named arguments for the scheduler. By default, it is set to
         {"warmup_epochs": 10, "warmup_start_lr": 1e-6, "min_lr": 0.0,
@@ -337,7 +341,8 @@ class YAwareContrastiveLearning(TransformerMixin, BaseEstimator):
         if self.lr_scheduler_kwargs is None:
             self.lr_scheduler_kwargs = {}
 
-        self.lr_scheduler_kwargs.setdefault("warmup_epochs", 10)
+        if "warmup_steps" not in self.lr_scheduler_kwargs:
+            self.lr_scheduler_kwargs.setdefault("warmup_epochs", 10)
         self.lr_scheduler_kwargs.setdefault("interval", "step")
         self.lr_scheduler_kwargs.setdefault("warmup_start_lr", 1e-6)
         self.lr_scheduler_kwargs.setdefault("min_lr", 0)

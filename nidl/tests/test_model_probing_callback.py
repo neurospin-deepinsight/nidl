@@ -88,6 +88,28 @@ class TestModelProbingIntegration(unittest.TestCase):
         )
         return trainer
 
+    def test_probe_batches_skip_the_estimator_batch_hooks(self):
+        """The probe's batches are only moved to the device: the estimator's
+        `on_after_batch_transfer` (e.g. GPU augmentation of the training
+        batches) is not applied to them."""
+        calls = []
+
+        class HookedEstimator(DummyEmbeddingEstimator):
+            def on_after_batch_transfer(self, batch, dataloader_idx):
+                calls.append(dataloader_idx)
+                return batch
+
+        callback = self._build_probing_callback(
+            scoring="accuracy", every_n_train_epochs=1, every_n_val_epochs=None)
+        model = HookedEstimator(
+            strategy="identity", accelerator="cpu", devices=1,
+            callbacks=[callback], limit_train_batches=2, max_epochs=1,
+            enable_checkpointing=False, enable_model_summary=False,
+            logger=False)
+        model.fit(train_dataloader=self.train_loader)
+        self.assertEqual(len(calls), 2)  # the 2 training batches only
+        self.assertIn("test_score", model.trainer.callback_metrics)
+
     def test_single_cpu_train_epoch_end_logs_accuracy(self):
         """End-of-train probing on single CPU should log a numeric 'test_score'."""
         callback = self._build_probing_callback(
