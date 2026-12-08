@@ -249,13 +249,11 @@ def moe_bias_update(
 
 @dataclass
 class MoEParams:
-    """Hyperparameters of the sparse Mixture-of-Experts (MoE) layers used
-    by `VisionTransformer3DMoE` when `use_moe=True`.
+    """Hyperparameters of the sparse Mixture-of-Experts (MoE) layers of
+    `VisionTransformer3DMoE`.
 
     Parameters
     ----------
-    dim : int, default=768
-        Token embedding dimension (must match the encoder's `embed_dim`).
     n_shared_experts : int, default=2
         Number of "shared" experts, always active for every token.
     n_routed_experts : int, default=16
@@ -268,24 +266,18 @@ class MoEParams:
         Function used to turn router logits into routing scores.
     route_scale : float, default=4.0
         Scalar applied to the routing weights.
-    bias_clip : float, default=0.3
-        Passed to `moe_bias_update` as `bias_clip`.
-    bias_update_rate : float, default=1e-4
-        Passed to `moe_bias_update` as `update_rate`.
     moe_layer_indices : tuple of int, default=(1, 3, 5, 7, 9, 11)
-        0-indexed block indices that use a sparse MoE instead of a dense
-        MLP.
+        Indices of the blocks that use a sparse MoE instead of a dense MLP,
+        counted from 0. At least one index must be given, and all of them
+        must be between 0 and ``depth - 1``.
     """
 
-    dim: int = 768
     n_shared_experts: int = 2
     n_routed_experts: int = 16
     n_activated_experts: int = 6
     moe_inter_dim: int = 384
     score_func: str = "softmax"
     route_scale: float = 4.0
-    bias_clip: float = 0.3
-    bias_update_rate: float = 1e-4
     # Layer indices (0-indexed) that use MoE; the rest use a plain dense MLP.
     # By default, every other block from 1 to 11.
     moe_layer_indices: tuple[int, ...] = (1, 3, 5, 7, 9, 11)
@@ -515,10 +507,12 @@ class Block(nn.Module):
 
 
 class VisionTransformer3DMoE(nn.Module):
-    """3D Vision Transformer with optional Mixture-of-Experts (MoE) layers.
+    """3D Vision Transformer with Mixture-of-Experts (MoE) layers.
 
     In a MoE block, the dense MLP is replaced by several smaller MLPs (the
     experts), and a router selects which of them process each token. The
+    blocks listed in ``moe_params.moe_layer_indices`` are MoE blocks, the
+    others use a dense MLP. The
     position of the patches is encoded with rotary position embeddings
     (RoPE) in the attention layers.
 
@@ -547,13 +541,17 @@ class VisionTransformer3DMoE(nn.Module):
     drop_path_rate : float, default=0.0
         Maximum stochastic-depth drop rate, linearly increased across
         blocks.
-    use_moe : bool, default=False
-        Whether to replace the dense MLP with a sparse MoE (see `MoE`) in
-        the blocks listed in `moe_params.moe_layer_indices`.
     moe_params : MoEParams or None, default=None
-        Sparse MoE hyperparameters. Required if `use_moe=True`.
+        Sparse MoE hyperparameters, including which blocks are MoE blocks.
+        If ``None``, the default ``MoEParams()`` is used
     init_std : float, default=0.02
         Standard deviation used for truncated-normal weight init.
+
+    Raises
+    ------
+    ValueError
+        If ``moe_params.moe_layer_indices`` is empty, or if one of its
+        indices is not between 0 and ``depth - 1``.
 
     Notes
     -----
@@ -566,10 +564,6 @@ class VisionTransformer3DMoE(nn.Module):
     - its blocks need the size of the patch grid, and the positions of the
       patches (``pos_ids``) if some of them are removed, while timm blocks
       only need the tokens.
-
-    Removing the ``use_moe`` flag should also be considered, since the MoE
-    layers are the main feature of this class and are already described by
-    ``moe_params``.
 
     On non-cubic patch grids, including the default one (8 x 9 x 8 patches),
     the positional embedding loses part of the spatial information: patches
@@ -588,7 +582,6 @@ class VisionTransformer3DMoE(nn.Module):
         num_heads=12,
         mlp_ratio=4.0,
         drop_path_rate=0.0,
-        use_moe=False,
         moe_params: Optional[MoEParams] = None,
         init_std=0.02,
     ):
@@ -597,11 +590,9 @@ class VisionTransformer3DMoE(nn.Module):
         self.num_heads = num_heads
         self.patch_size = patch_size
         self.img_size = img_size
-        self.use_moe = use_moe
-        self.moe_layer_indices = (
-            list(moe_params.moe_layer_indices)
-            if (use_moe and moe_params)
-            else []
+        moe_params = moe_params if moe_params is not None else MoEParams()
+        self.moe_layer_indices = self._check_moe_layer_indices(
+            moe_params.moe_layer_indices, depth
         )
 
         self.patch_embed = PatchEmbed3D(patch_size, in_chans, embed_dim)
@@ -619,7 +610,7 @@ class VisionTransformer3DMoE(nn.Module):
                     num_heads=num_heads,
                     mlp_ratio=mlp_ratio,
                     drop_path=dpr[i],
-                    use_moe=(use_moe and i in self.moe_layer_indices),
+                    use_moe=(i in self.moe_layer_indices),
                     moe_params=moe_params,
                 )
                 for i in range(depth)
@@ -634,6 +625,21 @@ class VisionTransformer3DMoE(nn.Module):
         self.has_class_token = False
         self.num_reg_tokens = 0
         self.num_prefix_tokens = 0
+
+    @staticmethod
+    def _check_moe_layer_indices(indices, depth: int) -> list[int]:
+        """Check that at least one MoE layer index is given and that all of
+        them are between 0 and ``depth - 1``. Return them as a list."""
+        indices = list(indices)
+        if not indices:
+            raise ValueError("At least one MoE layer index must be given.")
+        invalid = [i for i in indices if not 0 <= i < depth]
+        if invalid:
+            raise ValueError(
+                f"MoE layer indices {invalid} are outside [0, {depth - 1}]: "
+                "pass moe_params with moe_layer_indices matching depth."
+            )
+        return indices
 
     @property
     def grid_shape(self) -> tuple[int, int, int]:
@@ -691,7 +697,7 @@ class VisionTransformer3DMoE(nn.Module):
         moe_scores : list
             Only returned if ``return_moe_scores=True``. One entry per
             block: the router scores for a MoE block, ``None`` for a dense
-            block. The list is empty if ``use_moe=False``.
+            block.
         """
         return self.forward_features(x, return_moe_scores)
 
@@ -716,7 +722,7 @@ class VisionTransformer3DMoE(nn.Module):
         moe_scores : list
             Only returned if ``return_moe_scores=True``. One entry per
             block: the router scores for a MoE block, ``None`` for a dense
-            block. The list is empty if ``use_moe=False``.
+            block.
         """
         _, _, H, W, D = x.shape
         H_p, W_p, D_p = (
@@ -735,8 +741,7 @@ class VisionTransformer3DMoE(nn.Module):
                 H_patches=H_p,
                 W_patches=W_p,
             )
-            if self.use_moe:
-                moe_scores_all.append(moe_scores)
+            moe_scores_all.append(moe_scores)
 
         x = self.norm(x)
         if return_moe_scores:

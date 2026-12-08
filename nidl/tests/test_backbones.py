@@ -180,7 +180,7 @@ class TestVisionTransformer3D(unittest.TestCase):
 
 
 class TestVisionTransformer3DMoE(unittest.TestCase):
-    """ Test the outputs of the 3D MoE ViT, with and without MoE scores.
+    """ Test the MoE layers and the outputs of the 3D MoE ViT.
     """
     def setUp(self):
         torch.manual_seed(0)
@@ -188,26 +188,70 @@ class TestVisionTransformer3DMoE(unittest.TestCase):
         self.n_patches = 8  # 2x2x2 patches of 4^3
         self.x = torch.rand(2, 1, 8, 8, 8)
 
-    def make_vit(self):
-        """ Tiny MoE ViT with one MoE block, built for 8^3 inputs.
+    def make_vit(self, moe_layer_indices=(0,), depth=1):
+        """ Tiny MoE ViT built for 8^3 inputs, with a single block by
+        default.
         """
         moe_params = MoEParams(
-            dim=self.dim,
             n_shared_experts=1,
             n_routed_experts=2,
             n_activated_experts=1,
             moe_inter_dim=4,
-            moe_layer_indices=(0,),
+            moe_layer_indices=moe_layer_indices,
         )
         return VisionTransformer3DMoE(
             img_size=(8, 8, 8),
             patch_size=(4, 4, 4),
             embed_dim=self.dim,
-            depth=1,
+            depth=depth,
             num_heads=2,
-            use_moe=True,
             moe_params=moe_params,
         ).eval()
+
+    def test_should_have_moe_layers_by_default(self):
+        """ Without ``moe_params``, the default MoE layers are used: every
+        other block of the default 12 blocks, starting from the second one.
+        """
+        vit = VisionTransformer3DMoE(
+            img_size=(8, 8, 8), patch_size=(4, 4, 4), embed_dim=self.dim,
+            num_heads=2
+        ).eval()
+
+        _, moe_scores = vit(self.x, return_moe_scores=True)
+
+        is_moe = [scores is not None for scores in moe_scores]
+        self.assertEqual(is_moe, [False, True] * 6)
+
+    def test_should_place_moe_layers_at_given_indices(self):
+        """ Only the blocks listed in ``moe_layer_indices`` are MoE blocks,
+        so only they return router scores.
+        """
+        vit = self.make_vit(moe_layer_indices=(1,), depth=3)
+
+        _, moe_scores = vit(self.x, return_moe_scores=True)
+
+        is_moe = [scores is not None for scores in moe_scores]
+        self.assertEqual(is_moe, [False, True, False])
+
+    def test_should_raise_when_no_moe_layer_is_given(self):
+        """ A model without any MoE layer is rejected.
+        """
+        with self.assertRaises(ValueError):
+            self.make_vit(moe_layer_indices=())
+
+    def test_should_raise_when_a_moe_layer_is_beyond_depth(self):
+        """ MoE layer indices greater than ``depth - 1`` are rejected, even
+        if other indices are valid.
+        """
+        with self.assertRaises(ValueError):
+            self.make_vit(moe_layer_indices=(0, 3), depth=2)
+
+    def test_should_raise_when_a_moe_layer_is_negative(self):
+        """ Negative MoE layer indices are rejected, even if other indices
+        are valid.
+        """
+        with self.assertRaises(ValueError):
+            self.make_vit(moe_layer_indices=(-1, 0), depth=2)
 
     def test_forward_features_should_return_only_tokens_by_default(self):
         """ Like a timm ViT, ``forward_features`` returns the tokens only.

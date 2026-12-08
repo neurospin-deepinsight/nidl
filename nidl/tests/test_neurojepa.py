@@ -43,19 +43,16 @@ NUM_PATCHES = 8
 VOLUME_SHAPE = tuple(g * p for g, p in zip(GRID_SHAPE, PATCH_SIZE))
 
 
-def _tiny_vit(use_moe: bool = False) -> VisionTransformer3DMoE:
+def _tiny_vit() -> VisionTransformer3DMoE:
     """A minimal VisionTransformer3DMoE satisfying NeuroJEPA's encoder
     interface, small enough to run instantly on CPU."""
-    moe_params = None
-    if use_moe:
-        moe_params = MoEParams(
-            dim=12,
-            n_shared_experts=1,
-            n_routed_experts=2,
-            n_activated_experts=1,
-            moe_inter_dim=4,
-            moe_layer_indices=(0,),
-        )
+    moe_params = MoEParams(
+        n_shared_experts=1,
+        n_routed_experts=2,
+        n_activated_experts=1,
+        moe_inter_dim=4,
+        moe_layer_indices=(0,),
+    )
     return VisionTransformer3DMoE(
         img_size=VOLUME_SHAPE,
         patch_size=PATCH_SIZE,
@@ -63,7 +60,6 @@ def _tiny_vit(use_moe: bool = False) -> VisionTransformer3DMoE:
         embed_dim=12,
         depth=1,
         num_heads=2,
-        use_moe=use_moe,
         moe_params=moe_params,
     )
 
@@ -293,8 +289,8 @@ class TestNeuroJEPAComponents(unittest.TestCase):
 
     def test_moe_bias_update_changes_router_bias(self):
         moe_params = MoEParams(
-            dim=4, n_shared_experts=1, n_routed_experts=2,
-            n_activated_experts=1, moe_inter_dim=4, moe_layer_indices=(0,),
+            n_shared_experts=1, n_routed_experts=2, n_activated_experts=1,
+            moe_inter_dim=4, moe_layer_indices=(0,),
         )
         block = Block(
             dim=4, num_heads=2, use_moe=True, moe_params=moe_params,
@@ -332,15 +328,14 @@ class TestNeuroJEPA(unittest.TestCase):
             MaskScaleConfig(num_blocks=2, total_mask_ratio=0.5),
         )
 
-    def _make_model(self, use_moe=False, **kwargs):
+    def _make_model(self, **kwargs):
         params = dict(
-            encoder=_tiny_vit(use_moe=use_moe),
+            encoder=_tiny_vit(),
             mask_scale_configs=self.mask_scale_configs,
             foreground_aware=True,
             predictor_embed_dim=8,
             predictor_depth=1,
             predictor_num_heads=2,
-            use_moe=use_moe,
             learning_rate=5e-4,
             lr_scheduler="none",
             max_epochs=1,
@@ -507,11 +502,29 @@ class TestNeuroJEPA(unittest.TestCase):
             any((a - b).abs().sum() > 0 for a, b in zip(after, before))
         )
 
-    def test_use_moe_logs_finite_violations(self):
+    def test_should_update_router_bias_during_training(self):
+        """ The MoE router bias is updated during training, with no flag to
+        set: NeuroJEPA expects a MoE encoder. As in the original code, the
+        bias computed on the context encoder is then copied to the target
+        encoder.
+
+        The model is trained for a single step, so that the value of the bias
+        can be predicted exactly (``+rate`` for one expert, ``-rate`` for the
+        other) and thus checked.
+        """
+        rate = 1e-2
         model = self._make_model(
-            use_moe=True, moe_bias_update_rate=1e-3, moe_bias_clip=0.3,
+            moe_bias_update_rate=rate, moe_bias_clip=0.3,
+            limit_train_batches=1,
         )
-        model.fit(self.loader)  # must not raise
+        gate = model.context_encoder.blocks[0].mlp.gate
+        target_gate = model.target_encoder.blocks[0].mlp.gate
+
+        model.fit(self.loader)
+
+        expected = torch.full_like(gate.bias, rate)
+        self.assertTrue(torch.allclose(gate.bias.abs(), expected))
+        self.assertTrue(torch.equal(target_gate.bias, gate.bias))
 
 
 if __name__ == "__main__":

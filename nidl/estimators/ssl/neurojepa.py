@@ -550,10 +550,11 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
     Parameters
     ----------
     encoder : nn.Module
-        3D Vision Transformer to train, for example
-        :class:`~nidl.backbones.volume.VisionTransformer3DMoE`. If it has MoE
-        layers, also set ``use_moe=True`` here, so that the MoE bias update
-        runs during training.
+        3D Vision Transformer with Mixture-of-Experts (MoE) layers to train,
+        for example :class:`~nidl.backbones.volume.VisionTransformer3DMoE`.
+        After each training step, the router bias of its MoE layers is
+        updated to balance the load between the experts (see
+        ``moe_bias_update_rate``).
 
         Any other encoder can be used if it provides:
 
@@ -563,7 +564,9 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         - ``patch_embed``: module turning a volume into patch tokens;
         - ``blocks``: Transformer blocks, called as ``block(x, pos_ids=...,
           D_patches=..., H_patches=..., W_patches=...)`` and returning
-          ``(x, moe_scores)``;
+          ``(x, moe_scores)``. The MLP of each block must be in
+          ``block.mlp``: the router bias is only updated for blocks where it
+          is a :class:`~nidl.backbones.volume.vit3d_moe.MoE`;
         - ``norm``: final normalization layer.
 
         A ``TypeError`` is raised if one of them is missing.
@@ -602,18 +605,12 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         always has weight 1.0. Set to 1.0 to disable foreground weighting
         (recovers a uniform loss, i.e. `IJEPA`'s `SmoothL1Loss` in spirit).
 
-    use_moe : bool, default=False
-        Whether `encoder.blocks` contains sparse MoE layers that need the
-        post-step, aux-loss-free bias update (see
-        `nidl.backbones.volume.vit3d_moe.moe_bias_update`). Set to match
-        however you built `encoder`.
-
     moe_bias_update_rate : float, default=1e-4
-        Step size of the MoE router bias update (ignored if `use_moe=False`).
+        Step size of the MoE router bias update: at each training step, the
+        bias of every expert changes by exactly this amount, up or down.
 
     moe_bias_clip : float, default=0.3
-        Maximum absolute value of the MoE router bias after each update
-        (ignored if `use_moe=False`).
+        Maximum absolute value of the MoE router bias after each update.
 
     predictor_embed_dim : int, default=384
         Dimension of the predictor hidden layers. It can be different from
@@ -698,8 +695,6 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
       ``patch_size`` is an attribute of ``patch_embed``.
     - **Class and register tokens**: they are not supported here, while
       ``VisionTransformer3D`` has a class token by default.
-    - **MoE flag**: ``use_moe`` should be removed, since the presence of MoE
-      layers can be read from the encoder.
 
     References
     ----------
@@ -728,7 +723,6 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         min_foreground_fraction: float = 0.1,
         loss_exp: float = 1.0,
         bg_weight: float = 0.1,
-        use_moe: bool = False,
         moe_bias_update_rate: float = 1e-4,
         moe_bias_clip: float = 0.3,
         predictor_embed_dim: int = 384,
@@ -786,7 +780,6 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         self.foreground_aware = foreground_aware
         self.loss_exp = loss_exp
         self.bg_weight = bg_weight
-        self.use_moe = use_moe
         self.moe_bias_update_rate = moe_bias_update_rate
         self.moe_bias_clip = moe_bias_clip
 
@@ -880,9 +873,9 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         return apply_masks(h, masks_pred, concat=False)
 
     def on_train_batch_end(self, outputs: dict, batch, batch_idx: int):
-        """Performs the teacher momentum update (and, if `use_moe=True`, the
-        MoE aux-loss-free bias update), matching the official
-        `train_one_epoch`'s post-step ordering: MoE bias update, then EMA.
+        """Update the MoE router bias of the context encoder, then the target
+        encoder: EMA of the weights and copy of the router bias. The order is
+        the same as in the official code.
 
         Parameters
         ----------
@@ -893,21 +886,36 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         batch_idx : int
             Ignored.
         """
-        if self.use_moe:
-            minvio, maxvio = moe_bias_update(
-                self.context_encoder,
-                self.moe_bias_update_rate,
-                self.moe_bias_clip,
-            )
-            self.log("moe/min_violation", minvio)
-            self.log("moe/max_violation", maxvio)
+        minvio, maxvio = moe_bias_update(
+            self.context_encoder,
+            self.moe_bias_update_rate,
+            self.moe_bias_clip,
+        )
+        self.log("moe/min_violation", minvio)
+        self.log("moe/max_violation", maxvio)
 
         self.momentum_updater.update(self.context_encoder, self.target_encoder)
+        self._copy_buffers_to_target()
         self.log("lambda", self.momentum_updater.cur_lambda)
         self.momentum_updater.update_lambda(
             cur_step=self.trainer.global_step,
             max_steps=self.trainer.estimated_stepping_batches,
         )
+
+    @torch.no_grad()
+    def _copy_buffers_to_target(self):
+        """Copy the buffers of the context encoder to the target encoder."""
+        # The MoE router bias is a buffer, not a parameter, so the EMA update
+        # does not change it. As in the official code, the target encoder
+        # uses the bias computed on the context encoder: without this copy,
+        # its bias would stay at zero and it would route the tokens to the
+        # experts differently.
+        for buf_ctx, buf_tgt in zip(
+            self.context_encoder.buffers(),
+            self.target_encoder.buffers(),
+            strict=True,
+        ):
+            buf_tgt.copy_(buf_ctx)
 
     def on_fit_start(self):
         """Decorrelate mask geometry across DDP ranks.
