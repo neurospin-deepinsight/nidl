@@ -11,7 +11,7 @@
 <meta property="og:image" content="https://neurospin-deepinsight.github.io/_images/sphx_glr_plot_comm_openmind_thumb.png" />
 <meta property="og:image:alt" content="" />
 <meta name="description" content="Examples using nidl.datasets.OpenMind: Multimodal pretraining with missing modalities: CoMM on OpenMind" />
-<link rel="search" title="Search" href="../../search.html"><link rel="next" title="nidl.callbacks: Available callbacks" href="../callbacks.html"><link rel="prev" title="nidl.datasets.OpenBHB" href="nidl.datasets.OpenBHB.html">
+<link rel="search" title="Search" href="../../search.html"><link rel="next" title="nidl.callbacks: Available callbacks" href="../callbacks.html"><link rel="prev" title="nidl.datasets.OpenfMIND" href="nidl.datasets.OpenfMIND.html">
         <link rel="prefetch" href="../../_static/nidl-transparent.png" as="image">
 
     <link rel="shortcut icon" href="../../_static/favicon.ico"><!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
@@ -368,6 +368,7 @@
 <li class="toctree-l3"><a class="reference internal" href="nidl.datasets.BaseNumpyDataset.html">nidl.datasets.BaseNumpyDataset</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.datasets.ImageDataFrameDataset.html">nidl.datasets.ImageDataFrameDataset</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.datasets.OpenBHB.html">nidl.datasets.OpenBHB</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nidl.datasets.OpenfMIND.html">nidl.datasets.OpenfMIND</a></li>
 <li class="toctree-l3 current current-page"><a class="current reference internal" href="#">nidl.datasets.OpenMind</a></li>
 </ul>
 </li>
@@ -458,8 +459,8 @@ signature, and not how to use it. Please refer to the
 <h1>nidl.datasets.OpenMind<a class="headerlink" href="#nidl-datasets-openmind" title="Link to this heading">¶</a></h1>
 <dl class="py class">
 <dt class="sig sig-object py" id="nidl.datasets.OpenMind">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">nidl.datasets.</span></span><span class="sig-name descname"><span class="pre">OpenMind</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">preprocessing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'quasiraw'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">modality</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">group_by</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">require_all</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">instance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'first'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subjects</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">split</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">split_file</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">apply_mask</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">return_morphometry</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">streaming</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_workers</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shards</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'*/*.tar'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">transforms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/48cce31a/nidl/datasets/openmind.py#L48"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.datasets.OpenMind" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference external" href="https://docs.pytorch.org/docs/main/utils/data.html#torch.utils.data.Dataset" title="(in PyTorch main (2.17.0a0+git72017a4 ))"><code class="xref py py-class docutils literal notranslate"><span class="pre">Dataset</span></code></a></p>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">nidl.datasets.</span></span><span class="sig-name descname"><span class="pre">OpenMind</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">preprocessing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'quasiraw'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">atlas</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tissue</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">modality</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">group_by</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">require_all</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">instance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'first'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subjects</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">split</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">split_file</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">apply_mask</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">streaming</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_workers</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shards</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'*/*.tar'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">transforms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target_transforms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/datasets/openmind.py#L78"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.datasets.OpenMind" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.pytorch.org/docs/main/utils/data.html#torch.utils.data.Dataset" title="(in PyTorch main (2.17.0a0+git2f14b60 ))"><code class="xref py py-class docutils literal notranslate"><span class="pre">Dataset</span></code></a></p>
 <p>OpenMind dataset <a class="reference internal" href="#rdc56ab9372b1-1" id="id1">[1]</a>, read from WebDataset shards.</p>
 <p>The OpenMind dataset is a large-scale 3D MRI dataset of the head and neck
 region featuring 114k MRI Images. This data was pooled from exactly 800
@@ -475,9 +476,10 @@ resampling and linear registration to MNI space), shape
 <cite>(1, 182, 218, 182)</cite>.</p></li>
 <li><p>“cat12vbm”: T1w images processed with CAT12 VBM (v12.8.2). The images
 are the modulated gray matter maps (“mwp1”) non-linearly registered to
-MNI space at 1.5mm isotropic, shape <cite>(1, 113, 137, 113)</cite>. Each image
-comes with its morphometry: the gray matter volume of each region of
-16 atlases (see <cite>return_morphometry</cite>).</p></li>
+MNI space at 1.5mm isotropic, shape <cite>(1, 113, 137, 113)</cite>.</p></li>
+<li><p>“cat12vbm_roi”: the morphometry of the same CAT12 VBM images, i.e. the
+gray matter (and white matter, CSF) volume of each region of an atlas,
+in cm³ (see <cite>atlas</cite> and <cite>tissue</cite>), shape <cite>(n_tissues, n_regions)</cite>.</p></li>
 </ul>
 <p>The shards contain one sample per (subject, session, modality, run) tuple.
 Deciding which images go together is done here, at load time, with
@@ -495,12 +497,58 @@ preprocessing (e.g. <code class="docutils literal notranslate"><span class="pre"
 of <code class="docutils literal notranslate"><span class="pre">.tar</span></code> shards per OpenNeuro dataset, and <code class="docutils literal notranslate"><span class="pre">val_split.csv</span></code>.
 Missing files are fetched from the Hugging Face.</p>
 </dd>
-<dt><strong>preprocessing</strong><span class="classifier">{“quasiraw”, “cat12vbm”}, default=”quasiraw”</span></dt><dd><p>Which preprocessed images to load.</p>
+<dt><strong>preprocessing</strong><span class="classifier">{“quasiraw”, “cat12vbm”, “cat12vbm_roi”}, default=”quasiraw”</span></dt><dd><p>Which preprocessed data to load.</p>
+</dd>
+<dt><strong>atlas</strong><span class="classifier">None, str or sequence of str, default=None</span></dt><dd><p>Only available with <code class="docutils literal notranslate"><span class="pre">preprocessing=&quot;cat12vbm_roi&quot;</span></code>, where None
+means “neuromorphometrics”. Atlases of the morphometry to load (as
+defined in CAT12 12.8.2), with their number of regions and the
+tissues with a volume per region:</p>
+<ul class="simple">
+<li><p>“aal3”: 170 regions (166 in AAL3 + 4 labels empty by design,
+always 0), GM</p></li>
+<li><p>“cobra”: 52, GM and WM</p></li>
+<li><p>“hammers”: 95, GM, WM and CSF</p></li>
+<li><p>“ibsr”: 32, GM, WM and CSF</p></li>
+<li><p>“julichbrain”: 248, GM and WM</p></li>
+<li><p>“lpba40”: 56, GM and WM</p></li>
+<li><p>“mori”: 128, GM and WM</p></li>
+<li><p>“neuromorphometrics”: 136, GM, WM and CSF</p></li>
+<li><p>“Schaefer2018_&lt;N&gt;Parcels_17Networks_order” with N in 100, 200, 400
+and 600: N regions, GM and WM</p></li>
+<li><p>“suit”: 28, GM and WM</p></li>
+<li><p>“thalamic_nuclei”: 22, GM</p></li>
+<li><p>“thalamus”: 14, GM</p></li>
+<li><p>“total_volumes”: the TIV, CSF, GM and WM volumes of the whole
+brain, in this order, always of shape <cite>(1, 4)</cite> (<cite>tissue</cite> does not
+apply).</p></li>
+</ul>
+<p>A string returns a <cite>(n_tissues, n_regions)</cite> array per image; a
+sequence returns a dict {atlas: array} per image. The region names
+are given by <cite>get_roi_labels</cite>. Some regions may be empty (volume 0),
+e.g. very small nuclei.</p>
+</dd>
+<dt><strong>tissue</strong><span class="classifier">None, str or sequence of str, default=None</span></dt><dd><p>Only available with <code class="docutils literal notranslate"><span class="pre">preprocessing=&quot;cat12vbm_roi&quot;</span></code>, where None
+means “gm”. Tissue(s) whose volume per region is loaded, among “gm”
+(gray matter), “wm” (white matter) and “csf”, one row per tissue in
+the given order. Each requested tissue must be available for all
+the requested atlases (see <cite>atlas</cite>).</p>
 </dd>
 <dt><strong>modality</strong><span class="classifier">None, str or sequence of str, default=None</span></dt><dd><p>Modalities to keep, among “t1”, “t2” and “flair” for the quasi-raw
 preprocessing and “mwp1” for CAT12 VBM. None keeps all of them. A
 string returns a single image per item; a sequence returns a dict
 {modality: image} per item, see <cite>group_by</cite>.</p>
+</dd>
+<dt><strong>target</strong><span class="classifier">None, str or list of str, default=None</span></dt><dd><p>Phenotype(s) returned with each item, among “age” (float, years),
+“sex” (“female” or “male”), “bmi” (float),
+“race” (“white/caucasian”, “african american/black”, “asian” or
+“multiracial/mixed”), “handedness” (“right”, “left” or
+“ambidextrous”) and “health_status” (“healthy” or “ill”). Unknown
+values are NaN. If a string, <cite>__getitem__</cite> returns <code class="docutils literal notranslate"><span class="pre">(data,</span>
+<span class="pre">target)</span></code>; if a list, <code class="docutils literal notranslate"><span class="pre">(data,</span> <span class="pre">{phenotype:</span> <span class="pre">target})</span></code>. If None (the
+default, for self-supervised learning), only the data are returned.
+For grouped items, the target is read from the first available image
+of the group (the phenotypes are the same for all the images of a
+subject).</p>
 </dd>
 <dt><strong>group_by</strong><span class="classifier">None, {“session”, “subject”} or callable, default=None</span></dt><dd><p>How images are regrouped into items:</p>
 <ul class="simple">
@@ -553,12 +601,6 @@ if missing. Only used if <cite>split</cite> is not None.</p>
 <dt><strong>apply_mask</strong><span class="classifier">bool, default=False</span></dt><dd><p>If True, multiply each image by its brain mask. Images without mask
 (e.g. CAT12 VBM) are returned unchanged.</p>
 </dd>
-<dt><strong>return_morphometry</strong><span class="classifier">bool, default=False</span></dt><dd><p>Only available with <code class="docutils literal notranslate"><span class="pre">preprocessing=&quot;cat12vbm&quot;</span></code>. If True,
-<cite>__getitem__</cite> returns <code class="docutils literal notranslate"><span class="pre">(data,</span> <span class="pre">morphometry)</span></code> where <cite>morphometry</cite> is
-a dict {atlas: {region: gray matter volume}} (plus the “total_volumes”
-TIV, GM, WM and CSF volumes). For grouped dict items, <cite>morphometry</cite> is
-a dict {modality: morphometry}.</p>
-</dd>
 <dt><strong>streaming</strong><span class="classifier">bool, default=True</span></dt><dd><p>If True, the images of the shards missing locally are downloaded on
 demand from the Hugging Face (when accessed via <cite>__getitem__</cite>), one
 image at a time with HTTP range requests: nothing is written to disk.
@@ -575,6 +617,18 @@ image appears in several of them.</p>
 </dd>
 <dt><strong>transforms</strong><span class="classifier">callable or None, default=None</span></dt><dd><p>A function/transform that takes in an image (or a dict of images) and
 returns a transformed version.</p>
+</dd>
+<dt><strong>target_transforms</strong><span class="classifier">callable or None, default=None</span></dt><dd><p>A function/transform applied to the target(s).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>images</strong><span class="classifier">pandas.DataFrame</span></dt><dd><p>Metadata of the selected images, indexed by their position in
+<cite>entries</cite> (the indices referenced by <cite>items</cite>): “dataset”, “subject”,
+“session”, “modality”, “run” and the phenotypes of
+<code class="docutils literal notranslate"><span class="pre">participants.tsv</span></code>. Built (and <code class="docutils literal notranslate"><span class="pre">participants.tsv</span></code> fetched) on
+first access only.</p>
 </dd>
 </dl>
 </dd>
@@ -616,17 +670,30 @@ learning, arXiv 2025</p>
 <span class="go">(1, 182, 218, 182) (1, 182, 218, 182)</span>
 </pre></div>
 </div>
-<p>CAT12 VBM gray matter maps with their morphometry:</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">dataset</span> <span class="o">=</span> <span class="n">OpenMind</span><span class="p">(</span><span class="n">root</span><span class="o">=</span><span class="s2">"data/openmind"</span><span class="p">,</span> <span class="n">preprocessing</span><span class="o">=</span><span class="s2">"cat12vbm"</span><span class="p">,</span>
-<span class="gp">... </span>                   <span class="n">return_morphometry</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">mwp1</span><span class="p">,</span> <span class="n">morphometry</span> <span class="o">=</span> <span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">mwp1</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">morphometry</span><span class="p">[</span><span class="s2">"total_volumes"</span><span class="p">][</span><span class="s2">"TIV"</span><span class="p">])</span>
-<span class="go">(1, 113, 137, 113) 1391.08099215686</span>
+<p>CAT12 VBM gray matter volumes per region of two atlases, with the TIV:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">dataset</span> <span class="o">=</span> <span class="n">OpenMind</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">root</span><span class="o">=</span><span class="s2">"data/openmind"</span><span class="p">,</span>
+<span class="gp">... </span>    <span class="n">preprocessing</span><span class="o">=</span><span class="s2">"cat12vbm_roi"</span><span class="p">,</span>
+<span class="gp">... </span>    <span class="n">atlas</span><span class="o">=</span><span class="p">(</span><span class="s2">"neuromorphometrics"</span><span class="p">,</span> <span class="s2">"aal3"</span><span class="p">,</span> <span class="s2">"total_volumes"</span><span class="p">),</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">rois</span> <span class="o">=</span> <span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">rois</span><span class="p">[</span><span class="s2">"neuromorphometrics"</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">rois</span><span class="p">[</span><span class="s2">"aal3"</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+<span class="go">(1, 136) (1, 170)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">rois</span><span class="p">[</span><span class="s2">"total_volumes"</span><span class="p">][</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span>  <span class="c1"># TIV</span>
+<span class="go">1391.081</span>
 </pre></div>
 </div>
 <p>Subject-level train/validation splits (from <code class="docutils literal notranslate"><span class="pre">&lt;root&gt;/val_split.csv</span></code>):</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">train</span> <span class="o">=</span> <span class="n">OpenMind</span><span class="p">(</span><span class="n">root</span><span class="o">=</span><span class="s2">"data/openmind"</span><span class="p">,</span> <span class="n">modality</span><span class="o">=</span><span class="s2">"t1"</span><span class="p">,</span> <span class="n">split</span><span class="o">=</span><span class="s2">"train"</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">val</span> <span class="o">=</span> <span class="n">OpenMind</span><span class="p">(</span><span class="n">root</span><span class="o">=</span><span class="s2">"data/openmind"</span><span class="p">,</span> <span class="n">modality</span><span class="o">=</span><span class="s2">"t1"</span><span class="p">,</span> <span class="n">split</span><span class="o">=</span><span class="s2">"val"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>T1w images with the age and sex of the participants:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">dataset</span> <span class="o">=</span> <span class="n">OpenMind</span><span class="p">(</span><span class="n">root</span><span class="o">=</span><span class="s2">"data/openmind"</span><span class="p">,</span> <span class="n">modality</span><span class="o">=</span><span class="s2">"t1"</span><span class="p">,</span>
+<span class="gp">... </span>                   <span class="n">target</span><span class="o">=</span><span class="p">[</span><span class="s2">"age"</span><span class="p">,</span> <span class="s2">"sex"</span><span class="p">])</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">t1</span><span class="p">,</span> <span class="n">target</span> <span class="o">=</span> <span class="n">dataset</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">target</span><span class="p">)</span>
+<span class="go">{'age': 26.0, 'sex': 'female'}</span>
 </pre></div>
 </div>
 <p>One image per subject, drawn among all modalities:</p>
@@ -650,12 +717,12 @@ learning, arXiv 2025</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="nidl.datasets.OpenMind.__init__">
-<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">preprocessing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'quasiraw'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">modality</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">group_by</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">require_all</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">instance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'first'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subjects</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">split</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">split_file</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">apply_mask</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">return_morphometry</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">streaming</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_workers</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shards</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'*/*.tar'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">transforms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/48cce31a/nidl/datasets/openmind.py#L247"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.datasets.OpenMind.__init__" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">preprocessing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'quasiraw'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">atlas</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tissue</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">modality</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">group_by</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">require_all</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">instance</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'first'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subjects</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">split</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">split_file</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">apply_mask</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">streaming</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_workers</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shards</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'*/*.tar'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">transforms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target_transforms</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/datasets/openmind.py#L346"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.datasets.OpenMind.__init__" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="nidl.datasets.OpenMind.build_index">
-<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">build_index</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shards</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'*/*.tar'</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/48cce31a/nidl/datasets/openmind.py#L460"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.datasets.OpenMind.build_index" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">build_index</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shards</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'*/*.tar'</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/datasets/openmind.py#L669"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.datasets.OpenMind.build_index" title="Link to this definition">¶</a></dt>
 <dd><p>Index the local shards of one preprocessing.</p>
 <p>Record the byte offsets of every image (and mask, morphometry) of the
 shards, so that they can be read by random access, and write them to
@@ -682,13 +749,13 @@ index.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="nidl.datasets.OpenMind.download_file">
-<span class="sig-name descname"><span class="pre">download_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">filename</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/48cce31a/nidl/datasets/openmind.py#L398"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.datasets.OpenMind.download_file" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">download_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">filename</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/datasets/openmind.py#L607"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.datasets.OpenMind.download_file" title="Link to this definition">¶</a></dt>
 <dd><p>Download a single file from the OpenMind repository on the HF.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="nidl.datasets.OpenMind.download_shards">
-<span class="sig-name descname"><span class="pre">download_shards</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">max_workers</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/48cce31a/nidl/datasets/openmind.py#L417"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.datasets.OpenMind.download_shards" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">download_shards</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">max_workers</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/datasets/openmind.py#L626"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.datasets.OpenMind.download_shards" title="Link to this definition">¶</a></dt>
 <dd><p>Fetch the shards holding the selected images from Hugging Face if
 not present.</p>
 <p>Only the missing shards are downloaded.</p>
@@ -705,7 +772,28 @@ download).</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="nidl.datasets.OpenMind.get_or_download_file">
-<span class="sig-name descname"><span class="pre">get_or_download_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/48cce31a/nidl/datasets/openmind.py#L454"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.datasets.OpenMind.get_or_download_file" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">get_or_download_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/datasets/openmind.py#L663"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.datasets.OpenMind.get_or_download_file" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nidl.datasets.OpenMind.get_participants">
+<span class="sig-name descname"><span class="pre">get_participants</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/datasets/openmind.py#L508"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.datasets.OpenMind.get_participants" title="Link to this definition">¶</a></dt>
+<dd><p>Phenotypes of each image (<code class="docutils literal notranslate"><span class="pre">participants.tsv</span></code>), with the columns
+“dataset”, “subject”, “session”, “run” and <cite>PHENOTYPES</cite>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nidl.datasets.OpenMind.get_roi_labels">
+<span class="sig-name descname"><span class="pre">get_roi_labels</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/datasets/openmind.py#L526"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.datasets.OpenMind.get_roi_labels" title="Link to this definition">¶</a></dt>
+<dd><p>Region names of each atlas of <cite>atlas</cite>, in the order of the
+returned arrays (the same for all the images). Only available with
+<code class="docutils literal notranslate"><span class="pre">preprocessing=&quot;cat12vbm_roi&quot;</span></code>; reads the morphometry of the first
+image.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="nidl.datasets.OpenMind.images">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">images</span></span><a class="headerlink" href="#nidl.datasets.OpenMind.images" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
 
 </dd></dl>
@@ -732,14 +820,14 @@ download).</p>
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
-          <a class="prev-page" href="nidl.datasets.OpenBHB.html">
+          <a class="prev-page" href="nidl.datasets.OpenfMIND.html">
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
               <div class="page-info">
                 <div class="context">
                   <span>Previous</span>
                 </div>
                 
-                <div class="title">nidl.datasets.OpenBHB</div>
+                <div class="title">nidl.datasets.OpenfMIND</div>
                 
               </div>
             </a>
@@ -786,6 +874,9 @@ download).</p>
 <li><a class="reference internal" href="#nidl.datasets.OpenMind.download_file"><code class="docutils literal notranslate"><span class="pre">OpenMind.download_file</span></code></a></li>
 <li><a class="reference internal" href="#nidl.datasets.OpenMind.download_shards"><code class="docutils literal notranslate"><span class="pre">OpenMind.download_shards</span></code></a></li>
 <li><a class="reference internal" href="#nidl.datasets.OpenMind.get_or_download_file"><code class="docutils literal notranslate"><span class="pre">OpenMind.get_or_download_file</span></code></a></li>
+<li><a class="reference internal" href="#nidl.datasets.OpenMind.get_participants"><code class="docutils literal notranslate"><span class="pre">OpenMind.get_participants</span></code></a></li>
+<li><a class="reference internal" href="#nidl.datasets.OpenMind.get_roi_labels"><code class="docutils literal notranslate"><span class="pre">OpenMind.get_roi_labels</span></code></a></li>
+<li><a class="reference internal" href="#nidl.datasets.OpenMind.images"><code class="docutils literal notranslate"><span class="pre">OpenMind.images</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#examples-using-nidl-datasets-openmind">Examples using <code class="docutils literal notranslate"><span class="pre">nidl.datasets.OpenMind</span></code></a></li>
