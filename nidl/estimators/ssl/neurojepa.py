@@ -1,3 +1,10 @@
+##########################################################################
+# NSAp - Copyright (C) CEA, 2026
+# Distributed under the terms of the CeCILL-B license, as published by
+# the CEA-CNRS-INRIA. Refer to the LICENSE file or to
+# http://www.cecill.info/licences/Licence_CeCILL-B_V1-en.html
+# for details.
+##########################################################################
 from __future__ import annotations
 
 import math
@@ -12,9 +19,10 @@ from torch.optim import Optimizer
 
 from nidl.backbones.volume.vit3d_moe import (
     Block,
-    apply_masks,
+    RoPEAttention,
+    RotaryEmbedding3D,
     moe_bias_update,
-    repeat_interleave_batch,
+    patch_positions_3d,
     trunc_normal_,
 )
 from nidl.estimators.base import BaseEstimator, TransformerMixin
@@ -24,68 +32,133 @@ from nidl.estimators.ssl.utils.momentum import (
     initialize_momentum_params,
 )
 from nidl.estimators.ssl.utils.optimizer import configure_ssl_optimizers
+from nidl.estimators.ssl.utils.vit_checker import check_vit_like
+from nidl.estimators.ssl.utils.vit_encoder import forward_vit_encoder
 from nidl.utils.data_parsing import parse_x_or_xy_batch
 
 
-class NeuroJEPAEncoderWrapper(nn.Module):
-    """Thin interface-checking wrapper around a user-supplied 3D encoder.
+def apply_masks(
+    x: torch.Tensor, masks: Sequence[torch.Tensor], concat: bool = True
+):
+    """Select the tokens to keep for each mask.
 
     Parameters
     ----------
-    vit : nn.Module
-        Must expose ``embed_dim`` (int), ``patch_size`` (3-tuple),
-        ``grid_shape`` (3-tuple), ``blocks`` (nn.ModuleList), and
-        ``forward(x, masks=None) -> (tokens, moe_scores)``.
-        :class:`~nidl.backbones.volume.VisionTransformer3DMoE` is a
-        reference implementation satisfying this contract.
+    x : torch.Tensor
+        Tokens of shape ``(B, N, D)``.
+    masks : sequence of torch.Tensor
+        One tensor of shape ``(B, K)`` per mask, with the indices (between 0
+        and ``N - 1``) of the tokens to keep.
+    concat : bool, default=True
+        Whether to concatenate the results along the batch dimension.
 
-    Raises
-    ------
-    TypeError
-        If ``vit`` is missing any of the required attributes.
+    Returns
+    -------
+    torch.Tensor or list of torch.Tensor
+        Kept tokens, of shape ``(B * len(masks), K, D)`` if ``concat=True``.
+        Otherwise, a list with one ``(B, K, D)`` tensor per mask.
     """
+    all_x = []
+    for m in masks:
+        batch_idx = torch.arange(x.size(0), device=x.device).unsqueeze(1)
+        all_x.append(x[batch_idx, m])
+    if not concat:
+        return all_x
+    return torch.cat(all_x, dim=0)
 
-    _REQUIRED = ("embed_dim", "patch_size", "grid_shape", "blocks")
 
-    def __init__(self, vit: nn.Module):
-        super().__init__()
-        missing = [a for a in self._REQUIRED if not hasattr(vit, a)]
-        if missing:
-            raise TypeError(
-                "encoder must follow the NeuroJEPA 3D-ViT interface, "
-                f"missing {missing}."
-            )
-        if not callable(getattr(vit, "forward", None)):
-            raise TypeError("encoder must be callable (implement forward).")
-        self.vit = vit
+def repeat_interleave_batch(
+    x: torch.Tensor, B: int, repeat: int
+) -> torch.Tensor:
+    """Repeat each group of ``B`` consecutive rows ``repeat`` times.
 
-    @property
-    def embed_dim(self) -> int:
-        return self.vit.embed_dim
+    For example, with ``B=2`` and ``repeat=2``, the rows ``[a, b, c, d]``
+    become ``[a, b, a, b, c, d, c, d]``.
 
-    @property
-    def patch_size(self) -> tuple[int, int, int]:
-        return self.vit.patch_size
+    Parameters
+    ----------
+    x : torch.Tensor
+        Tensor whose first dimension is a multiple of ``B``.
+    B : int
+        Number of rows in a group (the batch size).
+    repeat : int
+        Number of times each group is repeated.
 
-    @property
-    def grid_shape(self) -> tuple[int, int, int]:
-        return self.vit.grid_shape
+    Returns
+    -------
+    torch.Tensor
+        Tensor with ``repeat`` times more rows than ``x``.
+    """
+    N = len(x) // B
+    return torch.cat(
+        [
+            torch.cat([x[i * B : (i + 1) * B] for _ in range(repeat)], dim=0)
+            for i in range(N)
+        ],
+        dim=0,
+    )
 
-    @property
-    def blocks(self) -> nn.ModuleList:
-        return self.vit.blocks
 
-    def forward(
-        self, x: torch.Tensor, masks: Optional[list[torch.Tensor]] = None
-    ):
-        return self.vit(x, masks=masks)
+def _legacy_patch_positions_3d(
+    ids: torch.Tensor, size_1: int, size_2: int
+) -> torch.Tensor:
+    """Positions of the patches as computed by the original Neuro-JEPA
+    code: the flat index is split with strides ``(size_1 * size_2, size_2)``.
+    The original encoder uses ``(H', W')`` and the original predictor
+    ``(H', H')``, while the patches are flattened with strides
+    ``(W' * D', D')``. Both are exact only on a cubic patch grid."""
+    h = ids // (size_1 * size_2)
+    rem = ids - (size_1 * size_2) * h
+    w = rem // size_2
+    d = rem - size_2 * w
+    return torch.stack([h.float(), w.float(), d.float()], dim=-1)
+
+
+def _legacy_rotate_queries_or_keys(
+    x: torch.Tensor, pos: torch.Tensor
+) -> torch.Tensor:
+    """Rotation of the original Neuro-JEPA code (from V-JEPA): the two
+    channels of a pair are rotated with different frequencies, because the
+    frequencies are repeated instead of interleaved."""
+    D = x.size(-1)
+    omega = torch.arange(D // 2, dtype=x.dtype, device=x.device)
+    omega = 1.0 / (10000 ** (omega / (D / 2.0)))
+    freq = torch.einsum("...,f->...f", pos, omega)
+    emb_sin = freq.sin().repeat(1, 1, 1, 2)
+    emb_cos = freq.cos().repeat(1, 1, 1, 2)
+    y = x.unflatten(-1, (-1, 2))
+    y1, y2 = y.unbind(dim=-1)
+    y = torch.stack((-y2, y1), dim=-1).flatten(-2)
+    return x * emb_cos + y * emb_sin
+
+
+def _use_legacy_rotation(module: nn.Module) -> None:
+    """Use the original rotation in all the attention layers of
+    `module`."""
+    for m in module.modules():
+        if isinstance(m, RoPEAttention):
+            m.rotate = _legacy_rotate_queries_or_keys
+
+
+class _LegacyRotaryEmbedding3D(RotaryEmbedding3D):
+    """Replaces the `rope` module of the encoders if `legacy_rope=True`:
+    the positions of the original Neuro-JEPA encoder."""
+
+    def get_embed(self, grid_size, device=None):
+        H_p, W_p, D_p = grid_size
+        ids = torch.arange(H_p * W_p * D_p, device=device)
+        return _legacy_patch_positions_3d(ids, H_p, W_p)
 
 
 class VisionTransformerPredictor3D(nn.Module):
-    """Takes context-encoder tokens + (context indices, target indices) and
+    """
+    Lightweight Vision Transformer that takes
+    context-encoder tokens + (context indices, target indices) and
     predicts the target-encoder's latents at the target positions.
 
-    Ported from: src/neurojepa/models/predictor.py
+    The positions of the tokens are encoded with 3D rotary position
+    embeddings. If `legacy_rope=True`, the positions and the rotation are
+    computed as in the original Neuro-JEPA predictor (see `NeuroJEPA`).
     """
 
     def __init__(
@@ -98,11 +171,12 @@ class VisionTransformerPredictor3D(nn.Module):
         mlp_ratio: float = 4.0,
         num_mask_tokens: int = 1,
         init_std: float = 0.02,
+        legacy_rope: bool = False,
     ):
         super().__init__()
         grid_h, grid_w, grid_d = grid_shape
-        self.grid_size = grid_h
-        self.grid_depth = grid_d
+        self.grid_shape = tuple(grid_shape)
+        self.legacy_rope = legacy_rope
         self.num_patches = grid_h * grid_w * grid_d
 
         self.predictor_embed = nn.Linear(
@@ -128,7 +202,6 @@ class VisionTransformerPredictor3D(nn.Module):
                     dim=predictor_embed_dim,
                     num_heads=num_heads,
                     mlp_ratio=mlp_ratio,
-                    grid_size=self.grid_size,
                     use_moe=False,
                 )
                 for _ in range(depth)
@@ -146,6 +219,8 @@ class VisionTransformerPredictor3D(nn.Module):
         for layer_id, blk in enumerate(self.predictor_blocks):
             blk.attn.proj.weight.data.div_(math.sqrt(2.0 * (layer_id + 1)))
             blk.mlp.fc2.weight.data.div_(math.sqrt(2.0 * (layer_id + 1)))
+        if legacy_rope:
+            _use_legacy_rotation(self)
 
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):
@@ -197,15 +272,14 @@ class VisionTransformerPredictor3D(nn.Module):
             torch.cat(masks_y, dim=0), B, repeat=len(masks_x)
         )
         pos_idx = torch.cat([mx, my], dim=1)
+        if self.legacy_rope:
+            grid_h = self.grid_shape[0]
+            rope = _legacy_patch_positions_3d(pos_idx, grid_h, grid_h)
+        else:
+            rope = patch_positions_3d(pos_idx, self.grid_shape)
 
         for blk in self.predictor_blocks:
-            x, _ = blk(
-                x,
-                mask=pos_idx,
-                D_patches=self.grid_depth,
-                H_patches=self.grid_size,
-                W_patches=self.grid_size,
-            )
+            x = blk(x, rope=rope)
         x = self.predictor_norm(x)
         x = x[:, N_ctxt:]
         return self.predictor_proj(x)
@@ -220,8 +294,6 @@ def compute_foreground_patches(
     """Per-patch boolean foreground map from voxel intensities: a patch
     counts as foreground if at least `min_foreground_fraction` of its voxels
     exceed a per-sample, data-driven intensity threshold.
-
-    Ported from `src/neurojepa/masks/masking.py::compute_foreground_patches`.
     """
     pH, pW, pD = patch_size
     B = volumes.shape[0]
@@ -246,7 +318,7 @@ def compute_foreground_patches(
 
 @dataclass
 class MaskScaleConfig:
-    """One entry of the `mask:` list in `pretrain_neurojepa_base.yaml`."""
+    """Configuration of one masking scale (see `MultiScaleMaskCollator`)."""
 
     spatial_scale: tuple[float, float] = (0.0, 0.2)
     depth_scale: tuple[float, float] = (0.0, 1.0)
@@ -276,8 +348,6 @@ class _MaskGenerator:
     `total_mask_ratio` of all patches. One "scale" in the multi-scale scheme;
     `MultiScaleMaskCollator` runs several of these (one per `MaskScaleConfig`)
     per training step.
-
-    Ported from: src/neurojepa/masks/masking.py::_MaskGenerator
     """
 
     def __init__(self, grid_shape: tuple[int, int, int], cfg: MaskScaleConfig):
@@ -406,8 +476,6 @@ class _MaskGenerator:
 class MultiScaleMaskCollator:
     """Runs one `_MaskGenerator` per `MaskScaleConfig`, plus (optionally) the
     foreground computation.
-
-    Ported from: src/neurojepa/masks/masking.py::MaskCollator
     """
 
     def __init__(
@@ -493,8 +561,6 @@ def foreground_aware_jepa_loss(
         weighting (falls back to a uniform mean L1, i.e. nidl's plain loss).
     bg_weight : weight assigned to a pure-background patch (fg=0); a pure
         foreground patch (fg=1) always gets weight 1.0.
-
-    Ported from: src/neurojepa/loss/jepa_loss.py
     """
     use_weighting = fg_map is not None and bg_weight < 1.0
     pred_fg = None
@@ -523,7 +589,7 @@ def foreground_aware_jepa_loss(
 class NeuroJEPA(TransformerMixin, BaseEstimator):
     """Implementation of Neuro-JEPA [1]_.
 
-    This solver predicts the representations of missing parts
+    This estimator predicts the representations of missing parts
     of the input (here: 3D brain MRI patches) from a visible context, using
     a context encoder, an EMA target encoder, and a predictor.
 
@@ -538,12 +604,10 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
     Parameters
     ----------
     encoder : nn.Module
-        3D ViT-like encoder. Must expose ``embed_dim``, ``patch_size``,
-        ``grid_shape``, ``blocks``, and ``forward(x, masks=None)``. See
-        :class:`~nidl.backbones.volume.VisionTransformer3DMoE` for a
-        reference implementation (with or without a sparse MoE backbone --
-        pass ``use_moe=True`` to that constructor and set ``use_moe=True``
-        here too so the MoE bias update runs during training).
+        3D Vision Transformer to train. The original Neuro-JEPA uses
+        :class:`~nidl.backbones.volume.VisionTransformer3DMoE`, with
+        Mixture-of-Experts (MoE) layers. A
+        :class:`~nidl.backbones.volume.VisionTransformer3D` can also be used.
 
     mask_scale_configs : sequence of MaskScaleConfig, \
         default=3-scale config from [1]_
@@ -579,18 +643,12 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         always has weight 1.0. Set to 1.0 to disable foreground weighting
         (recovers a uniform loss, i.e. `IJEPA`'s `SmoothL1Loss` in spirit).
 
-    use_moe : bool, default=False
-        Whether `encoder.blocks` contains sparse MoE layers that need the
-        post-step, aux-loss-free bias update (see
-        `vision_transformer_3d.moe_bias_update`). Set to match however you
-        built `encoder`.
-
     moe_bias_update_rate : float, default=1e-4
-        Step size of the MoE router bias update (ignored if `use_moe=False`).
+        Step size of the MoE router bias update: at each training step, the
+        bias of every expert changes by exactly this amount, up or down.
 
     moe_bias_clip : float, default=0.3
-        Maximum absolute value of the MoE router bias after each update
-        (ignored if `use_moe=False`).
+        Maximum absolute value of the MoE router bias after each update.
 
     predictor_embed_dim : int, default=384
         Dimension of the predictor hidden layers. It can be different from
@@ -601,6 +659,24 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
 
     predictor_num_heads : int, default=12
         Number of attention heads in the predictor.
+
+    legacy_rope : bool, default=False
+        Whether to compute the rotary position embeddings as in the original
+        Neuro-JEPA code [2]_. Set it to load the official Neuro-JEPA
+        weights, which were trained with them. The original code has two
+        bugs:
+
+        - it gives wrong positions to the patches on a non-cubic patch grid
+          (e.g., the 8 x 9 x 8 grid of the official weights), and different
+          ones in the encoder and in the predictor;
+        - inherited from V-JEPA, it rotates the two channels of a pair with
+          different frequencies, so that the attention scores do not depend
+          only on the relative positions of the patches.
+
+        If True, the `rope` module of `encoder` (which must be a
+        ``RotaryEmbedding3D``) and the rotation of its attention layers are
+        replaced, so that the encoder also behaves like the original one
+        outside of this estimator.
 
     optimizer : {'sgd', 'adam', 'adamW'} or Optimizer, default='adamW'
         Optimizer for training the model. If a string is given, it can be:
@@ -652,20 +728,43 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
 
     Attributes
     ----------
-    context_encoder : NeuroJEPAEncoderWrapper
-        Wraps the trainable copy of `encoder`. Used at inference (`transform`).
-    target_encoder : NeuroJEPAEncoderWrapper
-        Wraps the EMA copy of `encoder`; not used at inference.
+    context_encoder : torch.nn.Module
+        The `encoder` given by the user, trained by gradient descent. It is
+        used at inference (`transform`) and for downstream tasks.
+    target_encoder : torch.nn.Module
+        Copy of `encoder` updated as an EMA of the context encoder during
+        training. It is not used at inference.
     predictor : VisionTransformerPredictor3D
         Predicts target-encoder latents from context-encoder latents.
     masker : MultiScaleMaskCollator
         Generates the per-step multi-scale (context, target) mask pairs.
 
+    Notes
+    -----
+    The masks are applied after the positional embedding of the encoder,
+    so that its Transformer blocks only process the patches to keep. For an
+    encoder with rotary position embeddings, the positions of the kept
+    patches are given to the blocks. The class and register tokens, if any,
+    are removed from the encoder outputs.
+
     References
     ----------
     .. [1] Huang et al., "Learning Sparse Latent Predictive Foundation
            Model for Multimodal Neuroimaging", arXiv:2606.14957.
+    .. [2] https://github.com/NYUMedML/Neuro-JEPA
     """
+
+    _REQUIRED = (
+        "has_class_token",
+        "num_reg_tokens",
+        "patch_embed",
+        "patch_drop",
+        "norm_pre",
+        "blocks",
+        "norm",
+        "_pos_embed",
+        "embed_dim",
+    )
 
     def __init__(
         self,
@@ -678,12 +777,12 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         min_foreground_fraction: float = 0.1,
         loss_exp: float = 1.0,
         bg_weight: float = 0.1,
-        use_moe: bool = False,
         moe_bias_update_rate: float = 1e-4,
         moe_bias_clip: float = 0.3,
         predictor_embed_dim: int = 384,
         predictor_depth: int = 6,
         predictor_num_heads: int = 12,
+        legacy_rope: bool = False,
         optimizer: Union[str, Optimizer] = "adamW",
         learning_rate: float = 6e-4,
         weight_decay: float = 0.04,
@@ -706,16 +805,27 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         self.parse_batch = parse_x_or_xy_batch
 
         # -- independent context / target encoder copies, exactly like IJEPA
-        self.target_encoder = NeuroJEPAEncoderWrapper(
-            build_encoder(encoder, deepcopy=True)
-        )
-        self.context_encoder = NeuroJEPAEncoderWrapper(build_encoder(encoder))
+        self.target_encoder = build_encoder(encoder, deepcopy=True)
+        self.context_encoder = build_encoder(encoder)
+        check_vit_like(self.context_encoder, self._REQUIRED)
         initialize_momentum_params(self.context_encoder, self.target_encoder)
         self.momentum_updater = MomentumUpdater(ema_start, ema_end)
+        self.legacy_rope = legacy_rope
+        if legacy_rope:
+            for enc in (self.context_encoder, self.target_encoder):
+                rope = getattr(enc, "rope", None)
+                if not isinstance(rope, RotaryEmbedding3D):
+                    raise TypeError(
+                        "legacy_rope=True requires an encoder with 3D rotary "
+                        "position embeddings (a `rope` attribute of type "
+                        "RotaryEmbedding3D)."
+                    )
+                enc.rope = _LegacyRotaryEmbedding3D()
+                _use_legacy_rotation(enc)
 
-        grid_shape = self.target_encoder.grid_shape
+        grid_shape = tuple(self.target_encoder.patch_embed.grid_size)
         embed_dim = self.target_encoder.embed_dim
-        patch_size = self.target_encoder.patch_size
+        patch_size = tuple(self.target_encoder.patch_embed.patch_size)
 
         self.predictor = VisionTransformerPredictor3D(
             grid_shape=grid_shape,
@@ -723,6 +833,7 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
             predictor_embed_dim=predictor_embed_dim,
             depth=predictor_depth,
             num_heads=predictor_num_heads,
+            legacy_rope=legacy_rope,
         )
 
         self.masker = MultiScaleMaskCollator(
@@ -737,7 +848,6 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         self.foreground_aware = foreground_aware
         self.loss_exp = loss_exp
         self.bg_weight = bg_weight
-        self.use_moe = use_moe
         self.moe_bias_update_rate = moe_bias_update_rate
         self.moe_bias_clip = moe_bias_clip
 
@@ -776,9 +886,9 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         # volume, one per mask geometry, losses summed below.
         z_scales = []
         for i in range(num_scales):
-            zi = self.context_encoder(x, masks=[masks_enc[i]])[
-                0
-            ]  # (B, K_enc_i, D)
+            zi = forward_vit_encoder(
+                self.context_encoder, x, [masks_enc[i]]
+            )  # (B, K_enc_i, D)
             zi = self.predictor(
                 zi, masks_x=[masks_enc[i]], masks_y=[masks_pred[i]]
             )  # (B, K_pred_i, D)
@@ -826,14 +936,14 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         """Full (unmasked) forward through the EMA target encoder,
         layer-normed, then sliced into per-scale target latents at the
         masked positions. Mirrors `IJEPA.forward_target`."""
-        h = self.target_encoder(x, masks=None)[0]
+        h = forward_vit_encoder(self.target_encoder, x)
         h = F.layer_norm(h, (h.size(-1),))
         return apply_masks(h, masks_pred, concat=False)
 
     def on_train_batch_end(self, outputs: dict, batch, batch_idx: int):
-        """Performs the teacher momentum update (and, if `use_moe=True`, the
-        MoE aux-loss-free bias update), matching the official
-        `train_one_epoch`'s post-step ordering: MoE bias update, then EMA.
+        """Update the MoE router bias of the context encoder, then the target
+        encoder: EMA of the weights and copy of the router bias. The order is
+        the same as in the official code.
 
         Parameters
         ----------
@@ -844,21 +954,36 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
         batch_idx : int
             Ignored.
         """
-        if self.use_moe:
-            minvio, maxvio = moe_bias_update(
-                self.context_encoder,
-                self.moe_bias_update_rate,
-                self.moe_bias_clip,
-            )
-            self.log("moe/min_violation", minvio)
-            self.log("moe/max_violation", maxvio)
+        minvio, maxvio = moe_bias_update(
+            self.context_encoder,
+            self.moe_bias_update_rate,
+            self.moe_bias_clip,
+        )
+        self.log("moe/min_violation", minvio)
+        self.log("moe/max_violation", maxvio)
 
         self.momentum_updater.update(self.context_encoder, self.target_encoder)
+        self._copy_buffers_to_target()
         self.log("lambda", self.momentum_updater.cur_lambda)
         self.momentum_updater.update_lambda(
             cur_step=self.trainer.global_step,
             max_steps=self.trainer.estimated_stepping_batches,
         )
+
+    @torch.no_grad()
+    def _copy_buffers_to_target(self):
+        """Copy the buffers of the context encoder to the target encoder."""
+        # The MoE router bias is a buffer, not a parameter, so the EMA update
+        # does not change it. As in the official code, the target encoder
+        # uses the bias computed on the context encoder: without this copy,
+        # its bias would stay at zero and it would route the tokens to the
+        # experts differently.
+        for buf_ctx, buf_tgt in zip(
+            self.context_encoder.buffers(),
+            self.target_encoder.buffers(),
+            strict=True,
+        ):
+            buf_tgt.copy_(buf_ctx)
 
     def on_fit_start(self):
         """Decorrelate mask geometry across DDP ranks.
@@ -910,8 +1035,7 @@ class NeuroJEPA(TransformerMixin, BaseEstimator):
             Context-encoder features averaged across the token dimension,
             shape (B, embed_dim).
         """
-        tokens, _ = self.context_encoder(batch, masks=None)
-        return tokens.mean(dim=1)
+        return forward_vit_encoder(self.context_encoder, batch).mean(dim=1)
 
     def configure_optimizers(self):
         """Initialize the optimizer and learning rate scheduler."""

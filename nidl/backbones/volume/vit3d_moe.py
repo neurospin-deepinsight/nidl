@@ -1,14 +1,23 @@
+##########################################################################
+# NSAp - Copyright (C) CEA, 2026
+# Distributed under the terms of the CeCILL-B license, as published by
+# the CEA-CNRS-INRIA. Refer to the LICENSE file or to
+# http://www.cecill.info/licences/Licence_CeCILL-B_V1-en.html
+# for details.
+##########################################################################
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Optional
+from collections.abc import Callable, Sequence
+from functools import partial
+from typing import Optional, Union
 
 import torch
 import torch.nn.functional as F  # ruff: ignore[lowercase-imported-as-non-lowercase]
 from torch import distributed as dist
 from torch import nn
+
+from .vit3d import PatchEmbed3D, _assert_divisible
 
 
 def trunc_normal_(
@@ -18,7 +27,7 @@ def trunc_normal_(
     a: float = -2.0,
     b: float = 2.0,
 ) -> torch.Tensor:
-    """Truncated-normal init, identical to the official `utils/tensors.py`."""
+    """Truncated-normal init."""
 
     def norm_cdf(x):
         return (1.0 + math.erf(x / math.sqrt(2.0))) / 2.0
@@ -32,78 +41,6 @@ def trunc_normal_(
         tensor.add_(mean)
         tensor.clamp_(min=a, max=b)
         return tensor
-
-
-def apply_masks(
-    x: torch.Tensor, masks: Sequence[torch.Tensor], concat: bool = True
-):
-    """Gathers, per mask in `masks`, the tokens of `x` indexed by that mask,
-    then concatenates the results along the batch dimension. Verbatim (up to
-    formatting) `src/neurojepa/masks/utils.py`.
-
-    Parameters
-    ----------
-    x : (B, N, D) tensor of tokens.
-    masks : list of (B, K) LongTensors, each containing indices in [0, N)
-        of the tokens to keep for that particular mask.
-
-    Returns
-    -------
-    (B * len(masks), K, D) tensor if concat, else a list of (B, K, D) tensors.
-    """
-    all_x = []
-    for m in masks:
-        batch_idx = torch.arange(x.size(0), device=x.device).unsqueeze(1)
-        all_x.append(x[batch_idx, m])
-    if not concat:
-        return all_x
-    return torch.cat(all_x, dim=0)
-
-
-def repeat_interleave_batch(
-    x: torch.Tensor, B: int, repeat: int
-) -> torch.Tensor:
-    """[g0_0..g0_{B-1}, g1_0..g1_{B-1}, ...] (N=len(x)//B groups of size B)
-    -> each group repeated `repeat` times, concatenated group-by-group.
-    Verbatim `src/neurojepa/utils/tensors.py`."""
-    N = len(x) // B
-    return torch.cat(
-        [
-            torch.cat([x[i * B : (i + 1) * B] for _ in range(repeat)], dim=0)
-            for i in range(N)
-        ],
-        dim=0,
-    )
-
-
-class PatchEmbed3D(nn.Module):
-    """Tokenizes a (B, C, H, W, D) volume into non-overlapping 3D patches
-    ("tubelets") with a single strided Conv3d -- this is what makes I-JEPA
-    (and V-JEPA2) trivially extensible to 3D: only this module and the mask
-    geometry need to become 3D-aware."""
-
-    def __init__(
-        self, patch_size=(12, 12, 12), in_chans: int = 1, embed_dim: int = 768
-    ):
-        super().__init__()
-        self.patch_size = patch_size
-        self.proj = nn.Conv3d(
-            in_chans, embed_dim, kernel_size=patch_size, stride=patch_size
-        )
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        x = self.proj(x)
-        return x.flatten(2).transpose(1, 2)
-
-
-# ==========================================================================
-# Mixture-of-Experts
-#   Aux-loss-free, bias-corrected top-k router (DeepSeek-V3 style) with a
-#   handful of *shared* experts (always active, dense) plus N *routed*
-#   experts (only top-k active per token). Lets different experts
-#   specialize by anatomical region / tissue type instead of
-#   every token going through one shared dense MLP.
-# ==========================================================================
 
 
 class MLP(nn.Module):
@@ -138,8 +75,7 @@ class Gate(nn.Module):
     top-k, and maintains a per-expert *bias* (not a gradient-based auxiliary
     load-balancing loss) that is nudged after every step by
     `moe_bias_update` below so that under-used experts become more likely to
-    be picked next step -- the "aux-loss-free" trick from DeepSeek-V3,
-    reused as-is by Neuro-JEPA."""
+    be picked next step, without any auxiliary loss."""
 
     def __init__(
         self,
@@ -159,7 +95,7 @@ class Gate(nn.Module):
     def forward(self, x: torch.Tensor):
         logits = self.gate(x)
         scores = (
-            logits.softmax(dim=-1)
+            logits.softmax(dim=-1, dtype=torch.float32)
             if self.score_func == "softmax"
             else logits.sigmoid()
         )
@@ -180,7 +116,12 @@ class Gate(nn.Module):
 class MoE(nn.Module):
     """Sparse feed-forward block: `n_shared_experts` dense experts (always
     on, summed) + `n_routed_experts` experts of which only the top
-    `n_activated_experts` fire per token."""
+    `n_activated_experts` fire per token.
+
+    The forward pass returns the output tokens only. The router scores of
+    the last forward pass are kept in ``last_scores``, of shape
+    ``(B * N, n_routed_experts)``.
+    """
 
     def __init__(
         self,
@@ -215,8 +156,9 @@ class MoE(nn.Module):
         self.register_buffer(
             "counts", torch.zeros(n_routed_experts, dtype=torch.long)
         )
+        self.last_scores = None
 
-    def forward(self, x: torch.Tensor):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
         shape = x.size()
         x = x.reshape(-1, self.dim)
         weights, indices, scores = self.gate(x)
@@ -236,7 +178,8 @@ class MoE(nn.Module):
             y[idx] += expert(x[idx]) * weights[idx, top, None]
 
         z = self.shared_experts(x)
-        return (y + z).view(shape), scores
+        self.last_scores = scores
+        return (y + z).view(shape)
 
     def reset_counts(self):
         self.counts.zero_()
@@ -245,8 +188,7 @@ class MoE(nn.Module):
 def moe_bias_update(
     model: nn.Module, update_rate: float, bias_clip: float = 0.3
 ) -> tuple[float, float]:
-    """Aux-loss-free load-balancing update, ported from
-    `models/utils/moe.py::moe_bias_update`.
+    """Aux-loss-free load-balancing update.
 
     `model` must expose `.blocks` (a ModuleList of `Block` instances, some
     of which may hold a `MoE` in `.mlp`). Call this once per optimizer step,
@@ -282,72 +224,106 @@ def moe_bias_update(
     return total_min / n, total_max / n
 
 
-@dataclass
-class MoEParams:
-    """Hyperparameters of the sparse Mixture-of-Experts (MoE) layers used
-    by `VisionTransformer3DMoE` when `use_moe=True`.
-
-    Parameters
-    ----------
-    dim : int, default=768
-        Token embedding dimension (must match the encoder's `embed_dim`).
-    n_shared_experts : int, default=2
-        Number of "shared" experts, always active for every token.
-    n_routed_experts : int, default=16
-        Number of routed experts to choose from.
-    n_activated_experts : int, default=6
-        Number of routed experts activated (top-k) per token.
-    moe_inter_dim : int, default=384
-        Hidden dimension of each expert's MLP.
-    score_func : {"softmax", "sigmoid"}, default="softmax"
-        Function used to turn router logits into routing scores.
-    route_scale : float, default=4.0
-        Scalar applied to the routing weights.
-    bias_clip : float, default=0.3
-        Passed to `moe_bias_update` as `bias_clip`.
-    bias_update_rate : float, default=1e-4
-        Passed to `moe_bias_update` as `update_rate`.
-    moe_layer_indices : tuple of int, default=(1, 3, 5, 7, 9, 11)
-        0-indexed block indices that use a sparse MoE instead of a dense
-        MLP.
-    """
-
-    dim: int = 768
-    n_shared_experts: int = 2
-    n_routed_experts: int = 16
-    n_activated_experts: int = 6
-    moe_inter_dim: int = 384
-    score_func: str = "softmax"
-    route_scale: float = 4.0
-    bias_clip: float = 0.3
-    bias_update_rate: float = 1e-4
-    # Layer indices (0-indexed) that use MoE; the rest use a plain dense MLP.
-    # Matches the official base config: every other block from 1 to 11.
-    moe_layer_indices: tuple[int, ...] = (1, 3, 5, 7, 9, 11)
-
-
 def rotate_queries_or_keys(x: torch.Tensor, pos: torch.Tensor) -> torch.Tensor:
     """Applies rotary position embedding to `x` at fractional positions
-    `pos`."""
+    `pos`: each pair of channels ``(2i, 2i + 1)`` is rotated by the angle
+    ``pos * omega_i``."""
     _, _, _, D = x.size()
     assert D % 2 == 0
     omega = torch.arange(D // 2, dtype=x.dtype, device=x.device)
     omega = 1.0 / (10000 ** (omega / (D / 2.0)))
     freq = torch.einsum("...,f->...f", pos, omega)
-    emb_sin = freq.sin().repeat(1, 1, 1, 2)
-    emb_cos = freq.cos().repeat(1, 1, 1, 2)
+    emb_sin = freq.sin().repeat_interleave(2, dim=-1)
+    emb_cos = freq.cos().repeat_interleave(2, dim=-1)
     y = x.unflatten(-1, (-1, 2))
     y1, y2 = y.unbind(dim=-1)
     y = torch.stack((-y2, y1), dim=-1).flatten(-2)
     return x * emb_cos + y * emb_sin
 
 
-class RoPEAttention(nn.Module):
-    """3D rotary-position self-attention: query/key channels are split into
-    a depth-group / height-group / width-group and each group is rotated by
-    the token's position along that axis. It lets the encoder
-    work on 3D volumes without any additive absolute positional embedding.
+def patch_positions_3d(
+    ids: torch.Tensor, grid_size: Sequence[int]
+) -> torch.Tensor:
     """
+    Convert flat patch indices into 3D positions, used by the rotary
+    position embeddings.
+
+    Parameters
+    ----------
+    ids : torch.Tensor
+        Integer tensor of any shape, with the index of each patch in the
+        flattened patch grid. The patches are flattened with the last axis
+        varying fastest: patch ``(h, w, d)`` has index
+        ``h * W' * D' + w * D' + d``.
+    grid_size : (int, int, int)
+        Number of patches along each axis ``(H', W', D')``.
+
+    Returns
+    -------
+    torch.Tensor
+        Float tensor of shape ``(*ids.shape, 3)``, with the position
+        ``(h, w, d)`` of each patch.
+    """
+    _, W_p, D_p = grid_size
+    h = ids // (W_p * D_p)
+    rem = ids - (W_p * D_p) * h
+    w = rem // D_p
+    d = rem - D_p * w
+    return torch.stack([h.float(), w.float(), d.float()], dim=-1)
+
+
+class RotaryEmbedding3D(nn.Module):
+    """
+    Positions of the patches used by the 3D rotary position embeddings.
+
+    It gives one entry per patch token, the 3D position of the patch. This
+    entry is passed to the Transformer blocks with ``block(x, rope=rope)``.
+    When some patches are removed (e.g., by masking), the same patches must
+    be removed from ``rope``. The class and register tokens, if any, have no
+    entry: they are not rotated.
+
+    This module has no parameter.
+    """
+
+    def get_embed(
+        self,
+        grid_size: Sequence[int],
+        device: Optional[Union[str, torch.device]] = None,
+    ) -> torch.Tensor:
+        """
+        Build the positions of all the patches of a grid.
+
+        Parameters
+        ----------
+        grid_size : (int, int, int)
+            Number of patches along each axis ``(H', W', D')``.
+        device : str or torch.device or None, default=None
+            Device of the output tensor.
+
+        Returns
+        -------
+        torch.Tensor
+            Positions of shape ``(N, 3)``, with ``N = H' * W' * D'`` the
+            number of patches, in the order of the patch tokens.
+        """
+        H_p, W_p, D_p = grid_size
+        ids = torch.arange(H_p * W_p * D_p, device=device)
+        return patch_positions_3d(ids, grid_size)
+
+
+class RoPEAttention(nn.Module):
+    """Self-attention with 3D rotary position embeddings (RoPE).
+
+    The query and key channels are split into three groups, one per spatial
+    axis, and each group is rotated according to the position of the token
+    along that axis. No positional embedding has to be added to the tokens.
+    The first ``num_prefix_tokens`` tokens (class and register tokens) are
+    not rotated. If ``attn_gate=True``, the output of each head is multiplied
+    by a learned sigmoid gate computed from each input token. The rotation
+    is done by ``rotate`` (by default, ``rotate_queries_or_keys``).
+    """
+
+    rotate = staticmethod(rotate_queries_or_keys)
 
     def __init__(
         self,
@@ -356,38 +332,50 @@ class RoPEAttention(nn.Module):
         qkv_bias=True,
         attn_drop=0.0,
         proj_drop=0.0,
-        grid_size=16,
+        num_prefix_tokens: int = 0,
+        attn_gate: bool = False,
     ):
         super().__init__()
         self.num_heads = num_heads
+        self.num_prefix_tokens = num_prefix_tokens
         self.head_dim = dim // num_heads
         self.qkv = nn.Linear(dim, dim * 3, bias=qkv_bias)
         self.proj = nn.Linear(dim, dim)
         self.proj_drop = nn.Dropout(proj_drop)
         self.attn_drop_p = attn_drop
+        self.proj_attn_gate = (
+            nn.Linear(dim, num_heads, bias=qkv_bias) if attn_gate else None
+        )
         self.d_dim = self.h_dim = self.w_dim = int(
             2 * ((self.head_dim // 3) // 2)
         )
-        self.grid_size = grid_size
-
-    def _separate_positions(self, ids, H, W):
-        tokens_per_frame = H * W
-        frame_ids = ids // tokens_per_frame
-        rem = ids - tokens_per_frame * frame_ids
-        height_ids = rem // W
-        width_ids = rem - W * height_ids
-        return frame_ids.float(), height_ids.float(), width_ids.float()
 
     def forward(
-        self,
-        x,
-        mask=None,
-        attn_mask=None,
-        D_patches=None,
-        H_patches=None,
-        W_patches=None,
-    ):
+        self, x: torch.Tensor, rope: Optional[torch.Tensor] = None
+    ) -> torch.Tensor:
+        """
+        Apply self-attention to a sequence of patch tokens.
+
+        Parameters
+        ----------
+        x : torch.Tensor
+            Tokens of shape ``(B, P + N, E)``, with ``P`` prefix tokens
+            (``num_prefix_tokens``) followed by ``N`` patch tokens.
+        rope : torch.Tensor or None, default=None
+            Positions of the patch tokens, of shape ``(N, 3)`` (same for all
+            the samples) or ``(B, N, 3)``, as given by
+            :meth:`RotaryEmbedding3D.get_embed`. If ``None``, no rotary
+            position embedding is applied.
+
+        Returns
+        -------
+        torch.Tensor
+            Output tokens of shape ``(B, P + N, E)``.
+        """
         B, N, C = x.size()
+        gate = None
+        if self.proj_attn_gate is not None:
+            gate = torch.sigmoid(self.proj_attn_gate(x)).unsqueeze(-1)
         qkv = (
             self.qkv(x)
             .unflatten(-1, (3, self.num_heads, self.head_dim))
@@ -395,38 +383,43 @@ class RoPEAttention(nn.Module):
         )
         q, k, v = qkv[0], qkv[1], qkv[2]
 
-        if mask is not None:
-            pos = mask.unsqueeze(1).repeat(1, self.num_heads, 1)
-        else:
-            pos = torch.arange(
-                D_patches * H_patches * W_patches, device=x.device
-            )
-        d_pos, h_pos, w_pos = self._separate_positions(
-            pos, H_patches, W_patches
-        )
+        if rope is not None:
+            if rope.ndim == 3:
+                rope = rope.unsqueeze(1)  # (B, 1, N, 3), shared by heads
+            d_pos, h_pos, w_pos = rope.unbind(dim=-1)
+            npt = self.num_prefix_tokens
+            if npt > 0:  # prefix tokens are not rotated
+                q_prefix, q = q[:, :, :npt], q[:, :, npt:]
+                k_prefix, k = k[:, :, :npt], k[:, :, npt:]
 
-        s = 0
-        qd = rotate_queries_or_keys(q[..., s : s + self.d_dim], d_pos)
-        kd = rotate_queries_or_keys(k[..., s : s + self.d_dim], d_pos)
-        s += self.d_dim
-        qh = rotate_queries_or_keys(q[..., s : s + self.h_dim], h_pos)
-        kh = rotate_queries_or_keys(k[..., s : s + self.h_dim], h_pos)
-        s += self.h_dim
-        qw = rotate_queries_or_keys(q[..., s : s + self.w_dim], w_pos)
-        kw = rotate_queries_or_keys(k[..., s : s + self.w_dim], w_pos)
-        s += self.w_dim
+            s = 0
+            qd = self.rotate(q[..., s : s + self.d_dim], d_pos)
+            kd = self.rotate(k[..., s : s + self.d_dim], d_pos)
+            s += self.d_dim
+            qh = self.rotate(q[..., s : s + self.h_dim], h_pos)
+            kh = self.rotate(k[..., s : s + self.h_dim], h_pos)
+            s += self.h_dim
+            qw = self.rotate(q[..., s : s + self.w_dim], w_pos)
+            kw = self.rotate(k[..., s : s + self.w_dim], w_pos)
+            s += self.w_dim
 
-        if s < self.head_dim:
-            q = torch.cat([qd, qh, qw, q[..., s:]], dim=-1)
-            k = torch.cat([kd, kh, kw, k[..., s:]], dim=-1)
-        else:
-            q = torch.cat([qd, qh, qw], dim=-1)
-            k = torch.cat([kd, kh, kw], dim=-1)
+            if s < self.head_dim:
+                q = torch.cat([qd, qh, qw, q[..., s:]], dim=-1)
+                k = torch.cat([kd, kh, kw, k[..., s:]], dim=-1)
+            else:
+                q = torch.cat([qd, qh, qw], dim=-1)
+                k = torch.cat([kd, kh, kw], dim=-1)
+            if npt > 0:
+                q = torch.cat([q_prefix, q], dim=2)
+                k = torch.cat([k_prefix, k], dim=2)
 
         x = F.scaled_dot_product_attention(
             q, k, v, dropout_p=self.attn_drop_p if self.training else 0.0
         )
-        x = x.transpose(1, 2).reshape(B, N, C)
+        x = x.transpose(1, 2)  # (B, N, num_heads, head_dim)
+        if gate is not None:
+            x = x * gate
+        x = x.reshape(B, N, C)
         return self.proj_drop(self.proj(x))
 
 
@@ -445,8 +438,20 @@ class DropPath(nn.Module):
 
 
 class Block(nn.Module):
-    """One Transformer block: (RoPE-)Attention + residual, then either a
-    dense MLP or a sparse MoE + residual."""
+    """Transformer block: self-attention with rotary position embeddings,
+    followed by a dense MLP or, if ``use_moe=True``, a sparse MoE.
+
+    ``proj_drop`` is the dropout
+    rate after the attention projection and in the MLP, ``attn_drop`` the
+    dropout rate of the attention weights. ``num_prefix_tokens`` is the
+    number of class and register tokens, which are not rotated by RoPE, and
+    ``attn_gate`` adds a learned gate on the output of each attention head
+    (see :class:`RoPEAttention`). The MoE parameters (``n_shared_experts``,
+    ``n_routed_experts``, ``n_activated_experts``, ``moe_inter_dim``,
+    ``moe_score_func`` and ``moe_route_scale``) are only used if
+    ``use_moe=True``. See
+    :class:`VisionTransformer3DMoE` for their description.
+    """
 
     def __init__(
         self,
@@ -454,12 +459,19 @@ class Block(nn.Module):
         num_heads,
         mlp_ratio=4.0,
         qkv_bias=True,
-        drop=0.0,
+        proj_drop=0.0,
         attn_drop=0.0,
         drop_path=0.0,
+        num_prefix_tokens: int = 0,
+        attn_gate: bool = False,
         use_moe=False,
-        moe_params: Optional[MoEParams] = None,
-        grid_size=16,
+        n_shared_experts: int = 2,
+        n_routed_experts: int = 16,
+        n_activated_experts: int = 6,
+        moe_inter_dim: int = 384,
+        moe_score_func: str = "softmax",
+        moe_route_scale: float = 4.0,
+        act_layer=nn.GELU,
         norm_layer=nn.LayerNorm,
     ):
         super().__init__()
@@ -469,8 +481,9 @@ class Block(nn.Module):
             num_heads=num_heads,
             qkv_bias=qkv_bias,
             attn_drop=attn_drop,
-            proj_drop=drop,
-            grid_size=grid_size,
+            proj_drop=proj_drop,
+            num_prefix_tokens=num_prefix_tokens,
+            attn_gate=attn_gate,
         )
         self.drop_path = (
             nn.Identity()
@@ -480,52 +493,76 @@ class Block(nn.Module):
         self.norm2 = norm_layer(dim)
         mlp_hidden = int(dim * mlp_ratio)
         if use_moe:
-            assert moe_params is not None
             self.mlp = MoE(
                 dim=dim,
-                n_shared_experts=moe_params.n_shared_experts,
-                n_routed_experts=moe_params.n_routed_experts,
-                n_activated_experts=moe_params.n_activated_experts,
-                moe_inter_dim=moe_params.moe_inter_dim,
-                score_func=moe_params.score_func,
-                route_scale=moe_params.route_scale,
-                drop=drop,
+                n_shared_experts=n_shared_experts,
+                n_routed_experts=n_routed_experts,
+                n_activated_experts=n_activated_experts,
+                moe_inter_dim=moe_inter_dim,
+                score_func=moe_score_func,
+                route_scale=moe_route_scale,
+                act_layer=act_layer,
+                drop=proj_drop,
             )
         else:
-            self.mlp = MLP(dim, mlp_hidden, drop=drop)
+            self.mlp = MLP(
+                dim, mlp_hidden, act_layer=act_layer, drop=proj_drop
+            )
 
     def forward(
-        self, x, mask=None, D_patches=None, H_patches=None, W_patches=None
-    ):
-        y = self.attn(
-            self.norm1(x),
-            mask=mask,
-            D_patches=D_patches,
-            H_patches=H_patches,
-            W_patches=W_patches,
-        )
-        x = x + self.drop_path(y)
-        moe_scores = None
-        if isinstance(self.mlp, MoE):
-            y, moe_scores = self.mlp(self.norm2(x))
-        else:
-            y = self.mlp(self.norm2(x))
-        x = x + self.drop_path(y)
-        return x, moe_scores
+        self, x: torch.Tensor, rope: Optional[torch.Tensor] = None
+    ) -> torch.Tensor:
+        """
+        Apply the block to a sequence of patch tokens.
+
+        Parameters
+        ----------
+        x : torch.Tensor
+            Tokens of shape ``(B, P + N, E)``, with ``P`` prefix tokens
+            followed by ``N`` patch tokens.
+        rope : torch.Tensor or None, default=None
+            Positions of the patch tokens, of shape ``(N, 3)`` or
+            ``(B, N, 3)`` (see :class:`RoPEAttention`).
+
+        Returns
+        -------
+        torch.Tensor
+            Output tokens of shape ``(B, P + N, E)``.
+        """
+        x = x + self.drop_path(self.attn(self.norm1(x), rope=rope))
+        x = x + self.drop_path(self.mlp(self.norm2(x)))
+        return x
 
 
 class VisionTransformer3DMoE(nn.Module):
-    """3D ViT backbone with an optional sparse Mixture-of-Experts (MoE)
-    mixed in at configurable layers.
+    """3D Vision Transformer with Mixture-of-Experts (MoE) layers.
+
+    In a MoE block, the dense MLP is replaced by several smaller MLPs (the
+    experts), and a router selects which of them process each token. The
+    blocks listed in ``moe_layer_indices`` are MoE blocks, the others use a
+    dense MLP. The position of the patches is encoded with rotary position
+    embeddings (RoPE) in the attention layers.
+
+    ``forward_features`` returns the tokens, and ``forward`` returns the
+    pooled features (or the logits if ``num_classes > 0``). The positions of
+    the patches are given to each block with ``block(x, rope=rope)``, where
+    ``rope`` comes from ``self.rope.get_embed(grid_size)``.
 
     Parameters
     ----------
     img_size : (int, int, int), default=(96, 108, 96)
-        Size (in voxels) of the input volume.
+        Size (in voxels) of the input volume. It must be divisible by
+        ``patch_size``.
     patch_size : (int, int, int), default=(12, 12, 12)
-        Size (in voxels) of one cubic patch ("tubelet").
+        Size (in voxels) of one patch.
     in_chans : int, default=1
         Number of input channels.
+    num_classes : int, default=0
+        Number of output classes. If 0, the head is the identity.
+    global_pool : {"avg", "max", "avgmax", "cls_token", ""}, default="avg"
+        Pooling in ``forward_head``: "avg", "max" and "avgmax" pool the patch
+        tokens, "cls_token" takes the class token (requires
+        ``class_token=True``). If "", no pooling is applied.
     embed_dim : int, default=768
         Token embedding dimension.
     depth : int, default=12
@@ -533,52 +570,178 @@ class VisionTransformer3DMoE(nn.Module):
     num_heads : int, default=12
         Number of attention heads.
     mlp_ratio : float, default=4.0
-        Ratio between the MLP hidden dimension and `embed_dim` (dense
-        blocks only; MoE blocks use `moe_params.moe_inter_dim` instead).
+        Ratio between the MLP hidden dimension and ``embed_dim`` (dense
+        blocks only; MoE blocks use ``moe_inter_dim`` instead).
+    qkv_bias : bool, default=True
+        Whether to use a bias in the query, key and value projections (and
+        in the attention gate, if any).
+    attn_gate : bool, default=False
+        Whether to multiply the output of each attention head by a learned
+        sigmoid gate computed from each input token.
+    class_token : bool, default=False
+        Whether to prepend a learnable class token to the patch tokens.
+    reg_tokens : int, default=0
+        Number of learnable register tokens, added after the class token.
+        Like the class token, they are not rotated by RoPE.
+    fc_norm : bool, default=False
+        Whether to apply a normalization layer after pooling. The tokens
+        are always normalized by ``norm`` before pooling.
+    dynamic_img_size : bool, default=False
+        Whether to accept inputs whose spatial size differs from
+        ``img_size``. The spatial size of each input must still be
+        divisible by ``patch_size``. The rotary position embeddings are
+        built for each input size.
+    drop_rate : float, default=0.0
+        Dropout rate before the classification head.
+    proj_drop_rate : float, default=0.0
+        Dropout rate after the attention projection and in the MLPs of each
+        block.
+    attn_drop_rate : float, default=0.0
+        Dropout rate of the attention weights in each block.
     drop_path_rate : float, default=0.0
         Maximum stochastic-depth drop rate, linearly increased across
         blocks.
-    use_moe : bool, default=False
-        Whether to replace the dense MLP with a sparse MoE (see `MoE`) in
-        the blocks listed in `moe_params.moe_layer_indices`.
-    moe_params : MoEParams or None, default=None
-        Sparse MoE hyperparameters. Required if `use_moe=True`.
+    norm_layer : callable, default=nn.LayerNorm
+        Normalization layer constructor, used in the blocks, for ``norm``
+        and for ``fc_norm``. It must accept an ``eps`` argument.
+    norm_eps : float, default=1e-5
+        Epsilon of all the normalization layers, given as ``eps`` to
+        ``norm_layer``.
+    act_layer : callable, default=nn.GELU
+        Activation layer constructor of the MLPs (dense MLPs and experts).
+    moe_layer_indices : sequence of int or None, default=None
+        Which blocks use a MoE layer instead of a dense MLP. Blocks are
+        numbered from 0 (first block) to ``depth - 1`` (last block). For
+        instance, with ``depth=4``, ``moe_layer_indices=(1, 3)`` gives a
+        dense block, a MoE block, a dense block and a MoE block. At least
+        one index must be given.
+        If ``None``, dense and MoE blocks alternate and the last block is a
+        MoE block, e.g. for ``depth=12``: MoE blocks 1, 3, 5, 7, 9 and 11.
+    n_shared_experts : int, default=2
+        Number of shared experts in a MoE block, always active for every
+        token.
+    n_routed_experts : int, default=16
+        Number of routed experts in a MoE block, from which the router
+        chooses.
+    n_activated_experts : int, default=6
+        Number of routed experts activated (top-k) for each token.
+    moe_inter_dim : int, default=384
+        Hidden dimension of the MLP of each expert.
+    moe_score_func : {"softmax", "sigmoid"}, default="softmax"
+        Function turning the router logits into routing scores.
+    moe_route_scale : float, default=4.0
+        Scalar applied to the routing weights.
     init_std : float, default=0.02
         Standard deviation used for truncated-normal weight init.
+
+    Attributes
+    ----------
+    patch_embed : PatchEmbed3D
+        Patch embedding, with the patch size in ``patch_embed.patch_size``
+        and the number of patches along each axis in
+        ``patch_embed.grid_size``.
+    rope : RotaryEmbedding3D
+        Builds the positions given to the blocks for the rotary position
+        embeddings.
+    blocks : nn.ModuleList
+        Transformer blocks, called as ``block(x, rope=rope)``.
+    moe_layer_indices : list of int
+        Indices of the MoE blocks.
+
+    Raises
+    ------
+    ValueError
+        If ``moe_layer_indices`` is empty, if one of its indices is not
+        between 0 and ``depth - 1``, or if ``global_pool`` is not supported
+        (e.g., "cls_token" without class token).
+
+    Notes
+    -----
+    The blocks need the positions of the patches (``rope``) in addition to
+    the tokens. To run the blocks on a subset of the patches (e.g., for
+    masking), select the same patches in ``rope``. The class and register
+    tokens are not rotated: they have no position.
     """
 
     def __init__(
         self,
         img_size=(96, 108, 96),
         patch_size=(12, 12, 12),
-        in_chans=1,
-        embed_dim=768,
-        depth=12,
-        num_heads=12,
-        mlp_ratio=4.0,
-        drop_path_rate=0.0,
-        use_moe=False,
-        moe_params: Optional[MoEParams] = None,
-        init_std=0.02,
+        in_chans: int = 1,
+        num_classes: int = 0,
+        global_pool: str = "avg",
+        embed_dim: int = 768,
+        depth: int = 12,
+        num_heads: int = 12,
+        mlp_ratio: float = 4.0,
+        qkv_bias: bool = True,
+        attn_gate: bool = False,
+        class_token: bool = False,
+        reg_tokens: int = 0,
+        fc_norm: bool = False,
+        dynamic_img_size: bool = False,
+        drop_rate: float = 0.0,
+        proj_drop_rate: float = 0.0,
+        attn_drop_rate: float = 0.0,
+        drop_path_rate: float = 0.0,
+        norm_layer: Callable[..., nn.Module] = nn.LayerNorm,
+        norm_eps: float = 1e-5,
+        act_layer: Callable[..., nn.Module] = nn.GELU,
+        moe_layer_indices: Optional[Sequence[int]] = None,
+        n_shared_experts: int = 2,
+        n_routed_experts: int = 16,
+        n_activated_experts: int = 6,
+        moe_inter_dim: int = 384,
+        moe_score_func: str = "softmax",
+        moe_route_scale: float = 4.0,
+        init_std: float = 0.02,
     ):
         super().__init__()
+        if global_pool not in ("avg", "max", "avgmax", "cls_token", ""):
+            raise ValueError(f"Unsupported global_pool: {global_pool}.")
+        if global_pool == "cls_token" and not class_token:
+            raise ValueError("global_pool='cls_token' requires class_token.")
+        self.num_classes = int(num_classes)
+        self.global_pool = global_pool
         self.embed_dim = embed_dim
+        self.num_features = embed_dim
+        self.head_hidden_size = embed_dim
         self.num_heads = num_heads
-        self.patch_size = patch_size
-        self.img_size = img_size
-        self.use_moe = use_moe
-        self.moe_layer_indices = (
-            list(moe_params.moe_layer_indices)
-            if (use_moe and moe_params)
-            else []
+        self.dynamic_img_size = dynamic_img_size
+        norm_layer = partial(norm_layer, eps=norm_eps)
+        self.moe_layer_indices = self._check_moe_layer_indices(
+            moe_layer_indices, depth
         )
 
-        self.patch_embed = PatchEmbed3D(patch_size, in_chans, embed_dim)
-        self._grid_shape = (
-            img_size[0] // patch_size[0],
-            img_size[1] // patch_size[1],
-            img_size[2] // patch_size[2],
+        # No additive positional embedding: the positions of the patches are
+        # encoded with RoPE in the attention layers. The class and register
+        # tokens (prefix tokens) have no position.
+        self.has_class_token = bool(class_token)
+        self.num_reg_tokens = int(reg_tokens)
+        self.num_prefix_tokens = int(class_token) + self.num_reg_tokens
+        self.no_embed_class = True
+        self.cls_token = (
+            nn.Parameter(torch.zeros(1, 1, embed_dim)) if class_token else None
         )
+        self.reg_token = (
+            nn.Parameter(torch.zeros(1, self.num_reg_tokens, embed_dim))
+            if self.num_reg_tokens > 0
+            else None
+        )
+        self.pos_embed = None
+
+        self.patch_embed = PatchEmbed3D(
+            img_size=img_size,
+            patch_size=patch_size,
+            in_chans=in_chans,
+            embed_dim=embed_dim,
+            strict_img_size=not dynamic_img_size,
+        )
+        self.grid_size = self.patch_embed.grid_size
+        self.num_patches = self.patch_embed.num_patches
+        self.rope = RotaryEmbedding3D()
+        self.patch_drop = nn.Identity()
+        self.norm_pre = nn.Identity()
 
         dpr = [x.item() for x in torch.linspace(0, drop_path_rate, depth)]
         self.blocks = nn.ModuleList(
@@ -587,24 +750,63 @@ class VisionTransformer3DMoE(nn.Module):
                     dim=embed_dim,
                     num_heads=num_heads,
                     mlp_ratio=mlp_ratio,
+                    qkv_bias=qkv_bias,
+                    proj_drop=proj_drop_rate,
+                    attn_drop=attn_drop_rate,
                     drop_path=dpr[i],
-                    use_moe=(use_moe and i in self.moe_layer_indices),
-                    moe_params=moe_params,
-                    grid_size=self._grid_shape[0],
+                    num_prefix_tokens=self.num_prefix_tokens,
+                    attn_gate=attn_gate,
+                    use_moe=(i in self.moe_layer_indices),
+                    n_shared_experts=n_shared_experts,
+                    n_routed_experts=n_routed_experts,
+                    n_activated_experts=n_activated_experts,
+                    moe_inter_dim=moe_inter_dim,
+                    moe_score_func=moe_score_func,
+                    moe_route_scale=moe_route_scale,
+                    act_layer=act_layer,
+                    norm_layer=norm_layer,
                 )
                 for i in range(depth)
             ]
         )
-        self.norm = nn.LayerNorm(embed_dim)
+        self.norm = norm_layer(embed_dim)
+        self.fc_norm = norm_layer(embed_dim) if fc_norm else nn.Identity()
+        self.head_drop = nn.Dropout(drop_rate)
+        self.head = (
+            nn.Linear(embed_dim, num_classes)
+            if num_classes > 0
+            else nn.Identity()
+        )
 
         self.init_std = init_std
         self.apply(self._init_weights)
         self._rescale_blocks()
+        # Initialized last, so that the other weights do not depend on them.
+        if self.cls_token is not None:
+            trunc_normal_(self.cls_token, std=init_std)
+        if self.reg_token is not None:
+            trunc_normal_(self.reg_token, std=init_std)
 
-    @property
-    def grid_shape(self) -> tuple[int, int, int]:
-        """(nH, nW, nD) patch-grid dimensions."""
-        return self._grid_shape
+    @staticmethod
+    def _check_moe_layer_indices(
+        indices: Optional[Sequence[int]], depth: int
+    ) -> list[int]:
+        """Return the indices of the MoE blocks: every other block ending
+        with the last one if ``indices`` is ``None``, otherwise ``indices``
+        after checking that at least one is given and that all of them are
+        between 0 and ``depth - 1``."""
+        if indices is None:
+            return list(range((depth - 1) % 2, depth, 2))
+        indices = list(indices)
+        if not indices:
+            raise ValueError("At least one MoE layer index must be given.")
+        invalid = [i for i in indices if not 0 <= i < depth]
+        if invalid:
+            raise ValueError(
+                f"MoE layer indices {invalid} are outside [0, {depth - 1}]: "
+                "pass moe_layer_indices matching depth."
+            )
+        return indices
 
     def _init_weights(self, m):
         if isinstance(m, nn.Linear):
@@ -621,7 +823,7 @@ class VisionTransformer3DMoE(nn.Module):
 
     def _rescale_blocks(self):
         # Deeper layers get progressively smaller init (GPT-2 trick), applied
-        # per-expert when MoE is on -- mirrors the official model.
+        # per-expert when MoE is on.
         for layer_id, blk in enumerate(self.blocks):
             blk.attn.proj.weight.data.div_(math.sqrt(2.0 * (layer_id + 1)))
             if isinstance(blk.mlp, MoE):
@@ -635,54 +837,283 @@ class VisionTransformer3DMoE(nn.Module):
             else:
                 blk.mlp.fc2.weight.data.div_(math.sqrt(2.0 * (layer_id + 1)))
 
-    def forward(
-        self, x: torch.Tensor, masks: Optional[list[torch.Tensor]] = None
-    ):
-        """Encode a volume into patch tokens.
+    def _compute_grid_shape(self, x: torch.Tensor) -> list[int]:
+        """
+        Compute the patch grid shape ``[H', W', D']`` for an input of shape
+        ``(B, C, H, W, D)``.
+
+        Raises
+        ------
+        ValueError
+            If one spatial dimension of the input volume is not divisible
+            by the patch size.
+        """
+        patch_size = self.patch_embed.patch_size
+        _assert_divisible(tuple(x.shape[-3:]), patch_size)
+        return [s // p for s, p in zip(x.shape[-3:], patch_size, strict=True)]
+
+    def _pos_embed(self, x: torch.Tensor) -> torch.Tensor:
+        """
+        Prepend the class and register tokens, if any, to the patch tokens.
+
+        There is no additive positional embedding: the positions are encoded
+        with RoPE in the blocks.
 
         Parameters
         ----------
         x : torch.Tensor
-            ``(B, C, H, W, D)`` volume.
-        masks : list of torch.Tensor or None, default=None
-            Optional list of ``(B, K)`` LongTensors: if given, only those
-            patch indices are kept, and the output batch is multiplied by
-            ``len(masks)`` (one block per mask, concatenated along batch).
+            Patch tokens of shape ``(B, N, E)``.
+
+        Returns
+        -------
+        torch.Tensor
+            Tokens of shape ``(B, P + N, E)``, with ``P`` the number of
+            prefix tokens (``num_prefix_tokens``).
+        """
+        prefix = []
+        if self.cls_token is not None:
+            prefix.append(self.cls_token.expand(x.shape[0], -1, -1))
+        if self.reg_token is not None:
+            prefix.append(self.reg_token.expand(x.shape[0], -1, -1))
+        if prefix:
+            x = torch.cat([*prefix, x], dim=1)
+        return x
+
+    def _moe_scores(self) -> list[Optional[torch.Tensor]]:
+        """Router scores of the last forward pass, one entry per block
+        (``None`` for a dense block)."""
+        return [
+            blk.mlp.last_scores if isinstance(blk.mlp, MoE) else None
+            for blk in self.blocks
+        ]
+
+    def forward_features(
+        self, x: torch.Tensor, return_moe_scores: bool = False
+    ):
+        """
+        Encode a volume into patch tokens.
+
+        Parameters
+        ----------
+        x : torch.Tensor
+            Input volume of shape ``(B, C, H, W, D)``.
+        return_moe_scores : bool, default=False
+            Whether to also return the scores given by the MoE routers.
 
         Returns
         -------
         tokens : torch.Tensor
-            ``(B[*len(masks)], K, E)`` patch tokens.
+            Tokens of shape ``(B, P + N, E)``: the ``P`` class and register
+            tokens (``num_prefix_tokens``), followed by the ``N`` patch
+            tokens. ``E`` is the embedding dimension.
         moe_scores : list
-            One entry per block of router scores, or an empty list if
-            `use_moe=False`.
+            Only returned if ``return_moe_scores=True``. One entry per
+            block: the router scores of shape
+            ``(B * (P + N), n_routed_experts)`` for a MoE block, ``None`` for
+            a dense block.
         """
-        _, _, H, W, D = x.shape
-        H_p, W_p, D_p = (
-            H // self.patch_size[0],
-            W // self.patch_size[1],
-            D // self.patch_size[2],
+        grid = self._compute_grid_shape(x)
+        x = self.patch_embed(x)
+        x = self._pos_embed(x)
+        rope = self.rope.get_embed(grid, device=x.device)
+        x = self.patch_drop(x)
+        x = self.norm_pre(x)
+        for blk in self.blocks:
+            x = blk(x, rope=rope)
+        x = self.norm(x)
+        if return_moe_scores:
+            return x, self._moe_scores()
+        return x
+
+    def pool(
+        self, x: torch.Tensor, pool_type: Optional[str] = None
+    ) -> torch.Tensor:
+        """
+        Pool the tokens.
+
+        Parameters
+        ----------
+        x : torch.Tensor
+            Tokens of shape ``(B, P + N, E)``, as returned by
+            ``forward_features``.
+        pool_type : str, optional
+            Pooling mode. If ``None``, ``self.global_pool`` is used.
+
+        Returns
+        -------
+        torch.Tensor
+            Pooled features of shape ``(B, E)``, or the tokens unchanged if
+            ``pool_type == ""``. "avg", "max" and "avgmax" pool the patch
+            tokens only, "cls_token" returns the class token.
+        """
+        pool_type = self.global_pool if pool_type is None else pool_type
+        if pool_type == "":
+            return x
+        if pool_type == "cls_token":
+            if not self.has_class_token:
+                raise ValueError(
+                    "global_pool='cls_token' requires class_token=True."
+                )
+            return x[:, 0]
+        x = x[:, self.num_prefix_tokens :]
+        if pool_type == "avg":
+            return x.mean(dim=1)
+        if pool_type == "max":
+            return x.max(dim=1).values
+        if pool_type == "avgmax":
+            return 0.5 * (x.mean(dim=1) + x.max(dim=1).values)
+        raise ValueError(f"Unsupported pool_type: {pool_type}.")
+
+    def forward_head(
+        self, x: torch.Tensor, pre_logits: bool = False
+    ) -> torch.Tensor:
+        """
+        Apply the pooling and the classification head.
+
+        Parameters
+        ----------
+        x : torch.Tensor
+            Tokens of shape ``(B, P + N, E)``, as returned by
+            ``forward_features``.
+        pre_logits : bool, default=False
+            Whether to return the pooled features before the classifier.
+
+        Returns
+        -------
+        torch.Tensor
+            Logits of shape ``(B, num_classes)``, or pooled features of shape
+            ``(B, E)`` if ``pre_logits=True`` or ``num_classes=0``.
+        """
+        x = self.pool(x)
+        x = self.fc_norm(x)
+        x = self.head_drop(x)
+        return x if pre_logits else self.head(x)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """
+        Encode a volume, then apply the pooling and the classification head.
+
+        Parameters
+        ----------
+        x : torch.Tensor
+            Input volume of shape ``(B, C, H, W, D)``.
+
+        Returns
+        -------
+        torch.Tensor
+            Logits of shape ``(B, num_classes)``, or pooled features of shape
+            ``(B, E)`` if ``num_classes=0``.
+        """
+        return self.forward_head(self.forward_features(x))
+
+    def forward_intermediates(
+        self,
+        x: torch.Tensor,
+        indices: Union[Sequence[int], int] = (-1,),
+        norm: bool = False,
+        output_fmt: str = "NLC",
+        intermediates_only: bool = False,
+    ):
+        """
+        Forward pass returning the outputs of some blocks.
+
+        Parameters
+        ----------
+        x : torch.Tensor
+            Input volume of shape ``(B, C, H, W, D)``.
+        indices : sequence of int or int, default=(-1,)
+            Indices of the blocks to return. Negative indices are supported.
+        norm : bool, default=False
+            Whether to apply the final normalization to the returned
+            outputs.
+        output_fmt : {"NLC"}, default="NLC"
+            Output format of the returned outputs.
+        intermediates_only : bool, default=False
+            If ``True``, return only the outputs of the blocks.
+
+        Returns
+        -------
+        tuple or list
+            ``(tokens, intermediates)`` if ``intermediates_only=False``,
+            otherwise ``intermediates``. Each tensor has shape
+            ``(B, P + N, E)``, with the prefix tokens.
+
+        Raises
+        ------
+        ValueError
+            If an unsupported output format is requested.
+        """
+        if output_fmt != "NLC":
+            raise ValueError("Only output_fmt='NLC' is supported.")
+        if isinstance(indices, int):
+            indices = (indices,)
+        n_blocks = len(self.blocks)
+        take = {i if i >= 0 else n_blocks + i for i in indices}
+
+        grid = self._compute_grid_shape(x)
+        x = self.patch_embed(x)
+        x = self._pos_embed(x)
+        rope = self.rope.get_embed(grid, device=x.device)
+        x = self.patch_drop(x)
+        x = self.norm_pre(x)
+
+        intermediates = []
+        for i, blk in enumerate(self.blocks):
+            x = blk(x, rope=rope)
+            if i in take:
+                intermediates.append(self.norm(x) if norm else x)
+
+        x = self.norm(x)
+        if intermediates_only:
+            return intermediates
+        return x, intermediates
+
+    def reset_classifier(
+        self, num_classes: int, global_pool: Optional[str] = None
+    ) -> None:
+        """
+        Reset the classification head.
+
+        Parameters
+        ----------
+        num_classes : int
+            New number of classes.
+        global_pool : str, optional
+            New global pooling mode.
+        """
+        self.num_classes = int(num_classes)
+        if global_pool is not None:
+            self.global_pool = global_pool
+        self.head = (
+            nn.Linear(self.embed_dim, num_classes)
+            if num_classes > 0
+            else nn.Identity()
         )
 
-        x = self.patch_embed(x)  # (B, N, E)
+    def get_classifier(self) -> nn.Module:
+        """
+        Return the classification head.
 
-        pos_for_attn = None
-        if masks is not None:
-            x = apply_masks(x, masks)  # (B*len(masks), K, E)
-            pos_for_attn = torch.cat(
-                masks, dim=0
-            )  # (B*len(masks), K) absolute patch indices
+        Returns
+        -------
+        nn.Module
+            Classification head.
+        """
+        return self.head
 
-        moe_scores_all = []
-        for blk in self.blocks:
-            x, moe_scores = blk(
-                x,
-                mask=pos_for_attn,
-                D_patches=D_p,
-                H_patches=H_p,
-                W_patches=W_p,
-            )
-            if self.use_moe:
-                moe_scores_all.append(moe_scores)
+    def no_weight_decay(self) -> set[str]:
+        """
+        Return the names of the parameters that should not get weight decay.
 
-        return self.norm(x), moe_scores_all
+        Returns
+        -------
+        set of str
+            Names of the class and register tokens, if any (there is no
+            positional embedding parameter).
+        """
+        names = set()
+        if self.cls_token is not None:
+            names.add("cls_token")
+        if self.reg_token is not None:
+            names.add("reg_token")
+        return names
