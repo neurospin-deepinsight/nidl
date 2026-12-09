@@ -31,6 +31,10 @@ from nidl.estimators.ssl.utils.momentum import (
 )
 from nidl.estimators.ssl.utils.optimizer import configure_ssl_optimizers
 from nidl.estimators.ssl.utils.vit_checker import check_vit_like
+from nidl.estimators.ssl.utils.vit_encoder import (
+    apply_masks,
+    forward_vit_encoder,
+)
 from nidl.utils.data_parsing import parse_x_or_xy_batch
 
 
@@ -52,22 +56,8 @@ class IJEPA(TransformerMixin, BaseEstimator):
     ----------
     encoder : nn.Module
         Vision Transformer to train. It can be a `timm` VisionTransformer (2d
-        images), :class:`~nidl.backbones.volume.VisionTransformer3D` (3d
-        volumes), or any other encoder that provides:
-
-        - ``embed_dim`` (int): dimension of the tokens;
-        - ``has_class_token`` (bool) and ``num_reg_tokens`` (int): tokens
-          added before the patch tokens. They are ignored by I-JEPA;
-        - ``patch_embed``: module turning the input into patch tokens, with
-          the number of patches along each axis in ``patch_embed.grid_size``;
-        - ``_pos_embed``: method adding the positional embeddings and the
-          class and register tokens, if any;
-        - ``patch_drop``, ``norm_pre`` and ``norm``: patch dropout,
-          normalization before the blocks and final normalization;
-        - ``blocks``: Transformer blocks, with the number of attention heads
-          in ``blocks[0].attn.num_heads``.
-
-        A ``TypeError`` is raised if one of these attributes is missing.
+        images), :class:`~nidl.backbones.volume.VisionTransformer3D` or
+        :class:`~nidl.backbones.volume.VisionTransformer3DMoE` (3d volumes).
     
     dim: {2, 3}, default=3
         Input data dimensionality. 3 == 3d volumes and 2 == 2d images.
@@ -278,7 +268,7 @@ class IJEPA(TransformerMixin, BaseEstimator):
         h = self.forward_target(x, target_blocks)
 
         # Compute context features
-        z = self._forward_encoder(
+        z = forward_vit_encoder(
             self.context_encoder, x, context_block.unsqueeze(0)
         )
 
@@ -334,7 +324,7 @@ class IJEPA(TransformerMixin, BaseEstimator):
         x: torch.Tensor,
         target_blocks: torch.Tensor,
     ):
-        h = self._forward_encoder(self.target_encoder, x)
+        h = forward_vit_encoder(self.target_encoder, x)
         h = torch.nn.functional.layer_norm(h, (h.size(-1),))
         # create targets (only preserve tokens in the target blocks).
         h = self.apply_masks(h, target_blocks)
@@ -431,7 +421,7 @@ class IJEPA(TransformerMixin, BaseEstimator):
             across the sequence dimension.
 
         """
-        return self._forward_encoder(self.context_encoder, batch).mean(dim=1)
+        return forward_vit_encoder(self.context_encoder, batch).mean(dim=1)
 
     def configure_optimizers(self):
         """Initialize the optimizer and learning rate scheduler."""
@@ -460,56 +450,6 @@ class IJEPA(TransformerMixin, BaseEstimator):
         self.lr_scheduler_kwargs.setdefault("interval", "step")
         self.lr_scheduler_kwargs.setdefault("warmup_start_lr", 1e-6)
         self.lr_scheduler_kwargs.setdefault("min_lr", 0)
-
-    @staticmethod
-    def _num_prefix_tokens(encoder: nn.Module) -> int:
-        """Number of tokens preceding the patch tokens in ``encoder``."""
-        if hasattr(encoder, "num_prefix_tokens"):
-            return encoder.num_prefix_tokens
-        return int(encoder.has_class_token) + encoder.num_reg_tokens
-
-    def _forward_encoder(
-        self,
-        encoder: nn.Module,
-        x: torch.Tensor,
-        masks: Optional[torch.Tensor] = None,
-    ):
-        """
-        Encode an input into patch tokens, optionally applying masks.
-
-        The masks are applied after the positional embedding, so that the
-        Transformer blocks only process the patches to keep. The class and
-        register tokens, if any, are removed from the output.
-
-        Parameters
-        ----------
-        encoder : nn.Module
-            Encoder to run (context or target encoder).
-        x : torch.Tensor
-            Input batch of shape ``(B, C, H, W)`` (2d images) or
-            ``(B, C, H, W, D)`` (3d volumes).
-        masks : torch.Tensor or None, default=None
-            Indices of the patches to keep, of shape ``(M, B, K)`` with ``M``
-            the number of masks and ``K`` the number of patches to keep. If
-            ``None``, all the patches are encoded.
-
-        Returns
-        -------
-        torch.Tensor
-            Encoded patch tokens, of shape ``(B * M, K, E)`` if ``masks`` is
-            given and ``(B, L, E)`` otherwise, with ``L`` the total number of
-            patches.
-        """
-        n_prefix = self._num_prefix_tokens(encoder)
-        x = encoder.patch_embed(x)
-        x = encoder._pos_embed(x)  # eventually appends CLS/REG tokens
-        if masks is not None:
-            x = self.apply_masks(x, masks, num_prefix_tokens=n_prefix)
-        x = encoder.patch_drop(x)
-        x = encoder.norm_pre(x)
-        x = encoder.blocks(x)
-        x = encoder.norm(x)
-        return x[:, n_prefix:, :]
 
     @staticmethod
     def apply_masks(
@@ -542,26 +482,7 @@ class IJEPA(TransformerMixin, BaseEstimator):
             Tensor of shape ``(B * M, Nprefix + K, D),`` representing the
             retained patches in the batch with eventual prefix tokens.
         """
-        if num_prefix_tokens > 0:
-            prefix = x[:, :num_prefix_tokens, :]  # (B, P, D)
-            patches = x[:, num_prefix_tokens:, :]  # (B, N_patch, D)
-        else:
-            prefix = None
-            patches = x
-        all_x = []
-        for m in masks:
-            gather_idx = m.unsqueeze(-1).expand(-1, -1, patches.size(-1))
-            gather_idx = gather_idx.to(
-                patches.device, dtype=torch.long, non_blocking=True
-            )
-            kept_patches = torch.gather(patches, dim=1, index=gather_idx)
-            if prefix is not None:
-                kept = torch.cat([prefix, kept_patches], dim=1)
-            else:
-                kept = kept_patches
-            all_x.append(kept)
-
-        return torch.cat(all_x, dim=0)
+        return apply_masks(x, masks, num_prefix_tokens=num_prefix_tokens)
 
 
 class VisionTransformerPredictor(nn.Module):
