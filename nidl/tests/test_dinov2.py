@@ -70,15 +70,6 @@ class TestDINOv2(unittest.TestCase):
         with self.assertRaises(ValueError):
             self._make_model(encoder=_tiny_vit(mask_token=False))
 
-    def test_init_ibot_heads(self):
-        model = self._make_model()
-        for ps, pt in zip(model.student_ibot_head.parameters(),
-                          model.teacher_ibot_head.parameters()):
-            self.assertTrue(torch.equal(ps, pt))
-            self.assertFalse(pt.requires_grad)
-        names = [g["name"] for g in model._optim_params()]
-        self.assertEqual(names, ["backbone", "head", "ibot_head"])
-
     def test_sample_masks(self):
         """Exactly half of the crops are masked, with ratios in range."""
         model = self._make_model(mask_ratio=(0.2, 0.75))

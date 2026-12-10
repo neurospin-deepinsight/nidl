@@ -238,7 +238,7 @@ class VisionTransformer3D(nn.Module):
     attn_drop_rate : float, default=0.0
         Attention dropout in each transformer block.
     drop_path_rate : float, default=0.0
-        Maximum stochastic depth rate (linear from 0 over the blocks).
+        Maximum stochastic depth rate.
     norm_layer : callable, default=nn.LayerNorm
         Normalization layer constructor.
     act_layer : callable, default=nn.GELU
