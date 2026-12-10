@@ -177,6 +177,36 @@ class TestVisionTransformer3D(unittest.TestCase):
         self.assertEqual(pos.shape, (1, 1 + 6, self.dim))
         self.assertTrue(torch.equal(pos[:, 0], vit.pos_embed[:, 0]))
 
+    def test_masks(self):
+        """ Masked patches change the output; no mask = no change.
+        """
+        vit = self.make_vit(mask_token=True)
+        torch.nn.init.normal_(vit.mask_token)
+        x = torch.rand(2, 1, 32, 32, 32)
+        ref = vit.forward_features(x)
+        no_mask = torch.zeros(2, 8, dtype=torch.bool)
+        self.assertTrue(torch.equal(vit.forward_features(x, no_mask), ref))
+        masks = no_mask.clone()
+        masks[:, :3] = True
+        self.assertFalse(torch.allclose(vit.forward_features(x, masks), ref))
+
+    def test_masks_require_mask_token(self):
+        """ Passing masks without a mask token raises.
+        """
+        vit = self.make_vit()
+        with self.assertRaises(ValueError):
+            x = torch.rand(2, 1, 32, 32, 32)
+            vit.forward_features(x, torch.ones(2, 8, dtype=torch.bool))
+
+    def test_drop_path_uniform(self):
+        """ Linear ramp by default; same rate in every block if uniform.
+        """
+        rates = [[round(getattr(b.drop_path1, "drop_prob", 0.0), 6)
+                  for b in self.make_vit(depth=3, drop_path_rate=0.3,
+                                         drop_path_uniform=u).blocks]
+                 for u in (False, True)]
+        self.assertEqual(rates, [[0.0, 0.15, 0.3], [0.3, 0.3, 0.3]])
+
 
 class TestVisionTransformer3DMoE(unittest.TestCase):
     """ Test the MoE layers and the outputs of the 3D MoE ViT.
