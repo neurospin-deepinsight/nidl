@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "nidl"
 readme = "README.rst"
-requires-python = ">=3.9"
+requires-python = ">=3.12"
 authors = [
     {name = "Antoine Grigis", email = "antoine.grigis@cea.fr"},
     {name = "Benoit Dufumier", email="benoit.dufumier@cea.fr"},
@@ -30,6 +30,10 @@ dependencies = [
     "nibabel",
     "einops",
     "timm",
+    "torchmetrics",
+    "requests",
+    "networkx",
+    "matplotlib",
 ]
 dynamic = ["version"]
 
@@ -142,3 +146,45 @@ omit = [
     "nidl/info.py",
     "nidl/utils/color.py",
 ]
+
+[tool.pixi.workspace]
+channels = [
+    "https://prefix.dev/conda-forge",
+]
+platforms = [
+    { name = "linux-64-cuda", platform = "linux-64", cuda = "13.0" },
+    { name = "linux-64-cpu", platform = "linux-64" }
+]
+
+[tool.pixi.feature.cuda]
+platforms = ["linux-64-cuda"]
+
+[tool.pixi.feature.cpu]
+platforms = ["linux-64-cpu"]
+
+[tool.pixi.environments]
+cpu= { features = ["cpu"], solve-group = "default" }
+gpu = { features = ["cuda"], solve-group = "default" }
+
+[tool.pixi.target.linux-64-cuda.dependencies]
+cuda-version = "13.0.*"
+pytorch-gpu = ">=2.1.0"
+torchvision = "*"
+
+[tool.pixi.target.linux-64-cpu.dependencies]
+pytorch-cpu = ">=2.1.0"
+torchvision = "*"
+
+[tool.pixi.dependencies]
+toml = "*"
+pandas = "*"
+scikit-learn = "<=1.7.0"
+simpleitk = "*"
+nibabel = "*"
+einops = "*"
+timm = "*"
+torchmetrics = "*"
+pytorch-lightning = "*"
+requests = "*"
+networkx = "*"
+matplotlib = "*"

@@ -45,25 +45,23 @@ def get_channel_stats(
     ValueError
         If the data have wrong shape.
     """
-    data = next(iter(dataloader))
-    if data.ndim < 3:
+    batch = next(iter(dataloader))
+    x = batch[0] if isinstance(batch, (list, tuple)) else batch
+    if x.ndim < 3:
         raise ValueError(
             "Data are expected to be PyTorch tensors of shape "
-            f"`(Batch, Channels, *)`: {data.shape}"
+            f"`(Batch, Channels, *)`: {x.shape}"
         )
-    n_channels = data.shape[1]
-    dims = [idx for idx in range(data.ndim) if idx != 1]
 
-    channels_sum = torch.zeros(n_channels)
-    channels_squared_sum = torch.zeros(n_channels)
-    for data in dataloader:
-        channels_sum += torch.mean(data, dim=dims)
-        channels_squared_sum += torch.mean(data ** 2, dim=dims)
- 
-    mean_tensor = channels_sum / len(dataloader)
-    std_tensor = torch.sqrt(
-        (channels_squared_sum / len(dataloader)) -
-        (mean_tensor ** 2)
-    )
-    
-    return mean_tensor.tolist(), std_tensor.tolist()
+    count, channels_sum, channels_squared_sum = 0, 0.0, 0.0
+    for batch in dataloader:
+        x = batch[0] if isinstance(batch, (list, tuple)) else batch
+        x = x.transpose(0, 1)
+        x = x.reshape(x.shape[0], -1).float()
+        count += x.shape[1]
+        channels_sum += x.sum(1)
+        channels_squared_sum += (x ** 2).sum(1)
+    mean = channels_sum / count
+    std = (channels_squared_sum / count - mean ** 2).sqrt()
+
+    return mean.tolist(), std.tolist()

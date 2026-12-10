@@ -16,8 +16,8 @@ from typing import Callable, Self
 import torch
 from torch import nn
 
-from .. import Ico
-from ..nn import (
+from ...utils.ico import Ico
+from .nn import (
     IcoConv,
     IcoPool,
     IcoUpConv,
@@ -89,7 +89,7 @@ class SphericalUNet(nn.Module):
 
     Examples
     --------
-    >>> from nidl.surface.backbones import SphericalUNet
+    >>> from nidl.backbones.surface import SphericalUNet
     >>> model = SphericalUNet(
     ...     order=3,
     ...     depth=1,

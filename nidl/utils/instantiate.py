@@ -21,9 +21,8 @@ T = TypeVar("T")
 
 def build_instance(
         obj: T | type[T],
-        deepcopy: bool = False,
-        expected_type: type[T] | None = None,
         *obj_args: Any,
+        expected_type: type[T] | None = None,
         **obj_kwargs: Any,
     ) -> T | None:
     """
@@ -39,17 +38,13 @@ def build_instance(
         - a class type, in which case it will be instantiated with
           the provided `obj_kwargs`.
         - None, in which case None is returned.
-    deepcopy : bool
-        Whether to return a deep copy of the object. Useful to avoid
-        side effects if the same instance is shared across multiple modules.
-        Default False.
+    *obj_args : Any
+        The arguments to use when instantiating the object class.
+        Ignored if `obj` is already an instantiated object.
     expected_type : Optional[type[T]], default=None
         An optional class type to enforce strict type checking. If provided,
         `obj` must be an instance or a subclass of `expected_type`.
         Default None.
-    *obj_args : Any
-        The arguments to use when instantiating the object class.
-        Ignored if `obj` is already an instantiated object.
     **obj_kwargs : Any
         The keyword arguments to use when instantiating the object class.
         Ignored if `obj` is already an instantiated object.
@@ -82,7 +77,5 @@ def build_instance(
     # Instantiate / copy
     if isinstance(obj, type):
         obj = obj(*obj_args, **obj_kwargs)
-    elif deepcopy:
-        obj = copy.deepcopy(obj)
 
     return obj

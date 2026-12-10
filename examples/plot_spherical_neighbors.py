@@ -13,7 +13,7 @@ We start from creating an icosahedron of a specific order. Higher order means
 more vertices and triangles on the sphere.
 """
 
-from nidl.surface.base import Ico
+from nidl.utils.ico import Ico
 
 kwargs = {
     "order": 3,
@@ -64,7 +64,7 @@ print(f"Two rings DiNEs: {neighs_2.shape}")
 # We visualize the generated topological information: spherical mesh,
 # patches (in red) and DiNes (in green).
 
-from nidl.surface.plotting import IcoRenderer
+from nidl.utils.plotting import IcoRenderer
 
 ren = IcoRenderer(
     figsize=(10, 10),

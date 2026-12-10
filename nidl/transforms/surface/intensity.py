@@ -16,10 +16,10 @@ from typing import ClassVar
 import numpy as np
 import torch
 
-from ...surface.base import (
+from ...utils.ico import (
     Ico,
 )
-from ...surface.nn import (
+from ...backbones.surface.nn import (
     IcoConv,
 )
 from ..utils import (

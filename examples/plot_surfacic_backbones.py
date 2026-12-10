@@ -28,8 +28,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from nidl.surface import Ico
-from nidl.surface.backbones import (
+from nidl.utils.ico import Ico
+from nidl.backbones.surface import (
     HemiSCNN,
     SiT,
     SiTAttentionMaps,

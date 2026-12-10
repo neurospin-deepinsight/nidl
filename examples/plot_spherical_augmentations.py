@@ -14,7 +14,7 @@ composed of ones.
 """
 
 import numpy as np
-from nidl.surface.base import Ico
+from nidl.utils.ico import Ico
 
 kwargs = {
     "order": 3,
@@ -109,7 +109,7 @@ print(f"Noisy textures: {[text.shape for text in noisy_data]}")
 # This produces a smooth, isotropic blur that respects the spherical geometry.
 # Here, we add a zero hole in the texture to see the bluring effect.
 
-from nidl.surface.transforms import RandomGaussianBlur
+from nidl.transforms.surface import RandomGaussianBlur
 
 neighs = Ico.neighbors(depth=2, **kwargs)
 transform = RandomGaussianBlur(
@@ -171,7 +171,7 @@ print(f"Augmented textures: {[text.shape for text in blured_data]}")
 # We visualize the generated augmentations.
 
 import matplotlib.pyplot as plt
-from nidl.transfroms.surface import IcoRenderer
+from nidl.utils.plotting import IcoRenderer
 
 for data in (
         cutout_data,

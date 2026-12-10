@@ -19,7 +19,7 @@ from scipy.spatial import (
     transform,
 )
 
-from ...surface.base import (
+from ...utils.ico import (
     Ico,
 )
 from ..utils import (

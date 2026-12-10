@@ -18,8 +18,8 @@ import torch
 from torch import nn
 
 from ...utils import Weights
-from .. import Ico
-from ..nn import IcoConv, IcoPool
+from ...utils.ico import Ico
+from .nn import IcoConv, IcoPool
 
 
 class HemiSCNN(nn.Module):
@@ -81,7 +81,7 @@ class HemiSCNN(nn.Module):
 
     Examples
     --------
-    >>> from nidl.surface.backbones import HemiSCNN
+    >>> from nidl.backbones.surface import HemiSCNN
     >>> model = HemiSCNN(
     ...     order=3,
     ...     convs=[128, 256],

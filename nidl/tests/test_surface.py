@@ -10,7 +10,7 @@ import os
 import numpy as np
 import unittest
 from nidl.surface import Ico
-from nidl.surface.transforms import (
+from nidl.transforms.surface import (
     RandomCutOut,
     RandomRotation,
 )

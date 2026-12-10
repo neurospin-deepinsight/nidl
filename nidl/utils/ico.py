@@ -21,6 +21,7 @@ from typing import Any, Callable, ClassVar
 import networkx as nx
 import numpy as np
 import requests
+from scipy.interpolate import griddata
 from sklearn.neighbors import NearestNeighbors
 
 
@@ -247,7 +248,7 @@ class Ico:
 
         Examples
         --------
-        >>> from nidl.surface.base import Ico
+        >>> from nidl.utils.ico import Ico
         >>> verts, tris = Ico.mesh(order=3)
         >>> verts.shape
         (642, 3)
@@ -319,7 +320,7 @@ class Ico:
 
         Examples
         --------
-        >>> from nidl.surface.base import Ico
+        >>> from nidl.utils.ico import Ico
         >>> patches = Ico.patches(order=3, size=1)
         >>> patches.shape
         (320, 6)
@@ -414,7 +415,7 @@ class Ico:
 
         Examples
         --------
-        >>> from nidl.surface.base import Ico
+        >>> from nidl.utils.ico import Ico
         >>> neighs = Ico.neighbors(order=3, depth=1, direct_neighbor=True)
         >>> neighs[0]
         array([  0,   0, 218, 244, 164, 162, 192])
@@ -480,7 +481,7 @@ class Ico:
 
         Examples
         --------
-        >>> from nidl.surface import Ico
+        >>> from nidl.utils.ico import Ico
         >>> indices = Ico.downsample(3, 2)
         >>> print(indices.shape)
         (162,)
@@ -547,7 +548,7 @@ class Ico:
 
         Examples
         --------
-        >>> from nidl.surface import Ico
+        >>> from nidl.utils.ico import Ico
         >>> indices = Ico.interpolate(
         ...     source_order=2,
         ...     target_order=3,
@@ -606,7 +607,7 @@ class Ico:
 
         Examples
         --------
-        >>> from nidl.surface.base import Ico
+        >>> from nidl.utils.ico import Ico
         >>> verts, tris = Ico.mesh(order=3)
         >>> Ico.min_rings(len(verts) // 4)
         8
@@ -639,7 +640,7 @@ class Ico:
 
         Examples
         --------
-        >>> from nidl.surface import Ico
+        >>> from nidl.utils.ico import Ico
         >>> verts, tris = Ico.mesh(order=3)
         >>> Ico.order(len(verts))
         3
@@ -680,7 +681,7 @@ class Ico:
 
         Examples
         --------
-        >>> from nidl.surface import Ico
+        >>> from nidl.utils.ico import Ico
         >>> Ico.n_vertices(order=3)
         642
         """
@@ -853,6 +854,7 @@ class Ico:
 
         Examples
         --------
+        >>> from nidl.utils.ico import Ico
         >>> verts = [[0, 0, 1], [0, 1, 0]]
         >>> cache = {}
         >>> idx = Ico._midpoint(0, 1, verts, cache)
@@ -1083,6 +1085,7 @@ class Ico:
 
         Examples
         --------
+        >>> from nidl.utils.ico import Ico
         >>> triangles = np.array([[0, 1, 2],
         ...                       [2, 3, 4]])
         >>> edges, idx = Ico._triangles_to_edges(triangles)
@@ -1130,7 +1133,7 @@ class Ico:
 
         Examples
         --------
-        >>> from nidl.surface import Ico
+        >>> from nidl.utils.ico import Ico
         >>> verts, tris = Ico.mesh(order=2)
         >>> graph = Ico._vertex_adjacency_graph(verts, tris)
         >>> list(graph.neighbors(0))
@@ -1265,3 +1268,85 @@ class Ico:
             of.write(response.content)
 
         return output_file
+
+
+def text2grid(
+        vertices: np.ndarray,
+        texture: np.ndarray,
+        resx: int = 192,
+        resy: int = 192
+    ) ->  np.ndarray:
+    """
+    Convert a texture onto a spherical surface into an image by evenly
+    resampling the spherical surface with respect to sin(e) and a, where e
+    and a are elevation and azimuth, respectively. Nearest-neighbor
+    interpolation is used to convert data from the 3-D surface to the
+    2-D grid.
+
+    Parameters
+    ----------
+    vertices : np.ndarray, shape (N, 3)
+        x, y, z coordinates of an icosahedron.
+    texture : np.ndarray, shape (N, )
+        Input icosahedron texture.
+    resx : int
+        Generated image number of samples in the x direction.
+        Default 192.
+    resy : int
+        Generated image number of samples in the y direction.
+        Default 192.
+
+    Returns
+    -------
+    np.ndarray, shape (resx, resy)
+        Projected texture.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from nidl.utils.ico import Ico
+    >>> from nidl.utils.ico import text2grid
+    >>> verts, tris = Ico.mesh(order=2)
+    >>> texture = np.ones((len(verts), ))
+    >>> texture_arr = text2grid(verts, texture)
+    >>> texture_arr.shape
+    (192, 192)
+    """
+    azimuth, elevation, _ = cart2sph(*vertices.T)
+    points = np.stack((azimuth, np.sin(elevation))).T
+    grid_x, grid_y = np.mgrid[-np.pi:np.pi:resx * 1j, -1:1:resy * 1j]
+    return griddata(points, texture, (grid_x, grid_y), method="nearest")
+
+
+def cart2sph(
+        x: float | np.ndarray,
+        y: float | np.ndarray,
+        z: float | np.ndarray,
+    ) -> tuple[float | np.ndarray, float | np.ndarray]:
+    """
+    Cartesian to spherical coordinate transform.
+
+    Parameters
+    ----------
+    x: float | np.ndarray
+        x-component of Cartesian coordinates
+    y: float | np.ndarray
+        y-component of Cartesian coordinates
+    z: float | np.ndarray
+        z-component of Cartesian coordinates
+
+    Returns
+    -------
+    alpha: float | np.ndarray
+        Azimuth angle in radiants. The value of the angle is in the range
+        [-pi pi].
+    beta: float | np.ndarray
+        Elevation angle in radiants. The value of the angle is in the range
+        [-pi/2, pi/2].
+    r: float | np.ndarray
+        Radius.
+    """
+    alpha = np.arctan2(y, x)
+    beta = np.arctan2(z, np.sqrt(x**2 + y**2))
+    r = np.sqrt(x**2 + y**2 + z**2)
+    return alpha, beta, r

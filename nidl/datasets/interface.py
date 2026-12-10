@@ -10,6 +10,7 @@
 Interface datasets used as connectors.
 """
 
+import numpy as np
 import torch
 from torch.utils.data import (
     Dataset,
@@ -32,9 +33,8 @@ class HemisphereSplitDataset(Dataset):
     dataset : Dataset
         Original dataset where each item returns a tensor of shape (2 * C, V)
         and optionally auxiliary variables.
-    modalities : list[str] | None
-        Names of returned modalities. If None, uses all available modalities.
-        Default None.
+    modalities : list[str]
+        Names of returned modalities.
 
     Attributes
     ----------
@@ -52,16 +52,35 @@ class HemisphereSplitDataset(Dataset):
     ValueError
         If the ``get_fs_xhemi_feature_names`` is not defined on the source
         dataset.
+        If mean and standard deviation values do not match the number of
+        modalities.
+
+    Notes
+    -----
+    Any train/val split must be done on the source dataset (subject level),
+    not on this one, otherwise hemispheres leak across splits.
     """
     def __init__(
             self,
             source_dataset: Dataset,
-            modalities: list[str] | None = None,
+            modalities: list[str],
+            mean: list[float] | None = None,
+            std: list[float] | None = None,
         ) -> None:
         if not hasattr(source_dataset, "get_fs_xhemi_feature_names"):
             raise ValueError(
                 "The source dataset must provide a "
                 "``get_fs_xhemi_feature_names`` method."
+            )
+
+        if mean is None:
+            mean = [0.] * len(modalities)
+        if std is None:
+            std = [1.] * len(modalities)
+        if len(mean) != len(modalities) or len(std) != len(modalities):
+            raise ValueError(
+                "Mean and standard deviation values must match the number "
+                "of modalities."
             )
 
         self.source_dataset = source_dataset
@@ -70,29 +89,26 @@ class HemisphereSplitDataset(Dataset):
         self.hemisphere_indices = [
             [
                 self.channel_names.index(f"{hemi}.{metric}")
-                for metric in (modalities or self._extract_modalities())
+                for metric in modalities
             ]
             for hemi in ("lh", "rh")
         ]
-
-    def _extract_modalities(self) -> list[str]:
-        """
-        Extract unique modality names from channel names.
-
-        Returns
-        -------
-        list[str]
-            List of unique modality names (without hemisphere prefix).
-        """
-        return list(
-            {name.split(".")[1] for name in self.channel_names if "." in name}
-        )
+        self.mean = np.asarray(mean, dtype=np.float32)[:, None]
+        self.std = np.asarray(std, dtype=np.float32)[:, None]
 
     def __len__(self) -> int:
         """
         Return the total number of samples: 2 * original dataset length.
         """
         return self.n_subjects * 2
+
+    def _normalize(
+            self,
+            data: torch.Tensor
+        ) -> torch.Tensor:
+        """
+        """
+        return (data - self.mean) / self.std
 
     def __getitem__(
             self,
@@ -117,6 +133,13 @@ class HemisphereSplitDataset(Dataset):
 
         if isinstance(batch, (list, tuple)):
             data, *rest = batch
-            return (data[self.hemisphere_indices[hemisphere_part]], *rest)
+            return (
+                self._normalize(
+                    data[self.hemisphere_indices[hemisphere_part]],
+                ),
+                *rest
+            )
 
-        return batch[self.hemisphere_indices[hemisphere_part]]
+        return self._normalize(
+            batch[self.hemisphere_indices[hemisphere_part]],
+        )

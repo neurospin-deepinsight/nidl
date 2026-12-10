@@ -16,7 +16,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from .. import Ico
+from ....utils.ico import Ico
 
 
 class IcoConv(nn.Module):
@@ -49,8 +49,8 @@ class IcoConv(nn.Module):
     Examples
     --------
     >>> import torch
-    >>> from nidl.surface import Ico
-    >>> from nidl.surface.nn import IcoConv
+    >>> from nidl.utils.ico import Ico
+    >>> from nidl.backbones.surface.nn import IcoConv
     >>> module = IcoConv(
     ...     in_feats=8,
     ...     out_feats=8,
@@ -178,8 +178,8 @@ class IcoPool(nn.Module):
     Examples
     --------
     >>> import torch
-    >>> from nidl.surface import Ico
-    >>> from nidl.surface.nn import IcoPool
+    >>> from nidl.utils.ico import Ico
+    >>> from nidl.backbones.surface.nn import IcoPool
     >>> module = IcoPool(
     ...     order=3,
     ...     pooling_type="mean",
@@ -292,8 +292,8 @@ class IcoUpConv(nn.Module):
     Examples
     --------
     >>> import torch
-    >>> from nidl.surface import Ico
-    >>> from nidl.surface.nn import IcoUpConv
+    >>> from nidl.utils.ico import Ico
+    >>> from nidl.backbones.surface.nn import IcoUpConv
     >>> module = IcoUpConv(
     ...     in_feats=8,
     ...     out_feats=4,
@@ -498,8 +498,8 @@ class IcoUpSample(nn.Module):
     Examples
     --------
     >>> import torch
-    >>> from nidl.surface import Ico
-    >>> from nidl.surface.nn import IcoUpSample
+    >>> from nidl.utils.ico import Ico
+    >>> from nidl.backbones.surface.nn import IcoUpSample
     >>> module = IcoUpSample(
     ...     in_feats=8,
     ...     out_feats=4,

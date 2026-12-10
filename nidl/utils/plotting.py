@@ -42,7 +42,7 @@ class IcoRenderer:
     >>> import matplotlib
     >>> matplotlib.use("Agg")
     >>> import numpy as np
-    >>> from nidl.surface.plotting import IcoRenderer
+    >>> from nidl.utils.plotting import IcoRenderer
     >>> vertices = np.array([
     ...     [0, 0, 1],
     ...     [1, 0, 0],

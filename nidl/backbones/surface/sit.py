@@ -24,7 +24,7 @@ import torch
 from einops import rearrange
 from torch import nn
 
-from .. import Ico
+from ...utils.ico import Ico
 
 
 class SiT(nn.Module):
@@ -106,11 +106,17 @@ class SiT(nn.Module):
 
     Examples
     --------
-    >>> from nidl.surface.backbones import SiT
+    >>> import torch
+    >>> from nidl.backbones.surface import SiT
+    >>> from nidl.utils.ico import Ico
     >>> model = SiT(
-    ...     order=5,
+    ...     order=3,
+    ...     n_channels=4,
+    ...     n_classes=1,
+    ...     patch_size=1,
     ... )
-    >>> print(model)
+    >>> model(torch.zeros(3, 4, Ico.n_vertices(order=3))).shape
+    torch.Size([3, 1])
 
     References
     ----------
@@ -258,7 +264,7 @@ class SiT(nn.Module):
         x = (
             x.mean(dim=1) if self.pool == "mean"
             else x[:, 0] if self.pool == "cls"
-            else x[:, 1:]
+            else x
         )
 
         # Prediction
@@ -565,6 +571,24 @@ class SiTAttentionMaps(nn.Module):
     - The model must return tensors compatible with NumPy conversion.
     - Assumes attention maps have shape ``(batch, heads, patches, patches)``
       where the first patch is the CLS token.
+
+    Examples
+    --------
+    >>> import torch
+    >>> from nidl.backbones.surface import SiT, SiTAttentionMaps
+    >>> from nidl.utils.ico import Ico
+    >>> model = SiTAttentionMaps(
+    ...     model=SiT(
+    ...         order=3,
+    ...         n_channels=4,
+    ...         n_classes=1,
+    ...         patch_size=1,
+    ...     ),
+    ...     module_patterns=("*attend", ),
+    ... )
+    >>> model(torch.zeros(3, 4, Ico.n_vertices(order=3))).shape
+    (3, 12, 3, 642)
+
 
     References
     ----------
