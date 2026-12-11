@@ -243,12 +243,8 @@ class VisionTransformer3D(nn.Module):
         Normalization layer constructor.
     act_layer : callable, default=nn.GELU
         Activation layer constructor.
-    mask_token : bool, default=False
-        Add a learnable mask token (see ``masks`` in `forward_features`).
     init_values : float or None, default=None
         LayerScale initial value. If ``None``, no LayerScale.
-    drop_path_uniform : bool, default=False
-        Same stochastic depth rate in every block (as DINOv2).
 
     Notes
     -----
@@ -292,9 +288,7 @@ class VisionTransformer3D(nn.Module):
         block_fn: Callable[..., nn.Module] = Block,
         mlp_layer: Callable[..., nn.Module] = Mlp,
         attn_layer=Attention,
-        mask_token: bool = False,
         init_values: Optional[float] = None,
-        drop_path_uniform: bool = False,
     ) -> None:
         super().__init__()
 
@@ -331,9 +325,6 @@ class VisionTransformer3D(nn.Module):
             if self.num_reg_tokens > 0
             else None
         )
-        self.mask_token = (
-            nn.Parameter(torch.zeros(1, 1, embed_dim)) if mask_token else None
-        )
 
         if pos_embed == "learned":
             pos_len = (
@@ -360,10 +351,7 @@ class VisionTransformer3D(nn.Module):
         self.patch_drop = nn.Identity()
         self.norm_pre = norm_layer(embed_dim) if pre_norm else nn.Identity()
 
-        if drop_path_uniform:
-            dpr = [drop_path_rate] * depth
-        else:
-            dpr = torch.linspace(0, drop_path_rate, depth).tolist()
+        dpr = torch.linspace(0, drop_path_rate, depth).tolist()
         block_kwargs = (
             {} if init_values is None else {"init_values": init_values}
         )
@@ -586,9 +574,7 @@ class VisionTransformer3D(nn.Module):
 
         raise ValueError(f"Unsupported pool_type: {pool_type}.")
 
-    def forward_features(
-        self, x: Tensor, masks: Optional[Tensor] = None
-    ) -> Tensor:
+    def forward_features(self, x: Tensor) -> Tensor:
         """
         Compute token features.
 
@@ -596,9 +582,6 @@ class VisionTransformer3D(nn.Module):
         ----------
         x : torch.Tensor
             Input tensor of shape ``(B, C, H, W, D)``.
-        masks : torch.Tensor, optional
-            Boolean ``(B, N_patches)``: True patches are replaced by the mask
-            token. Requires ``mask_token=True``.
 
         Returns
         -------
@@ -607,12 +590,6 @@ class VisionTransformer3D(nn.Module):
         """
         grid = self._compute_grid_shape(x)
         x = self.patch_embed(x)
-        if masks is not None:
-            if self.mask_token is None:
-                raise ValueError("`masks` requires `mask_token=True`.")
-            x = torch.where(
-                masks.unsqueeze(-1), self.mask_token.to(x.dtype), x
-            )
         x = self._pos_embed(x, grid)
         x = self.patch_drop(x)
         x = self.norm_pre(x)
@@ -770,8 +747,6 @@ class VisionTransformer3D(nn.Module):
             nwd.add("cls_token")
         if self.reg_token is not None:
             nwd.add("reg_token")
-        if self.mask_token is not None:
-            nwd.add("mask_token")
         if isinstance(self.pos_embed, nn.Parameter):
             nwd.add("pos_embed")
         return nwd

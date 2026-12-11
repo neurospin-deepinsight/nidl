@@ -24,7 +24,7 @@ def _tiny_vit(**kwargs):
     16^3 local crops (1 patch)."""
     params = {"img_size": 32, "patch_size": 16, "embed_dim": EMBED_DIM,
               "depth": 1, "num_heads": 2, "init_values": 1e-5,
-              "dynamic_img_size": True, "mask_token": True}
+              "dynamic_img_size": True}
     params.update(kwargs)
     return VisionTransformer3D(**params)
 
@@ -66,13 +66,34 @@ class TestDINOv2(unittest.TestCase):
         params.update(kwargs)
         return DINOv2(**params)
 
-    def test_requires_mask_token(self):
-        with self.assertRaises(ValueError):
-            self._make_model(encoder=_tiny_vit(mask_token=False))
+    def test_requires_vit(self):
+        with self.assertRaises(TypeError):
+            self._make_model(encoder=torch.nn.Linear(4, 4),
+                             layerwise_lr_decay=1.0)
+
+    def test_teacher_without_drop_path(self):
+        """The teacher stays in eval mode, unlike the student."""
+        model = self._make_model(
+            encoder=_tiny_vit(depth=2, drop_path_rate=0.3))
+        for _ in range(2):  # after init, then after `train`
+            self.assertFalse(any(m.training for m in model.teacher.modules()))
+            self.assertTrue(all(m.training for m in model.student.modules()))
+            model.train()
+
+    def test_teacher_batch_norm(self):
+        """The batch norms of a CNN teacher are still updated."""
+        encoder = torch.nn.Sequential(
+            torch.nn.Conv3d(1, 4, 3), torch.nn.BatchNorm3d(4),
+            torch.nn.AdaptiveAvgPool3d(1), torch.nn.Flatten())
+        model = DINO(encoder=encoder, proj_input_dim=4, num_local_crops=2)
+        model.forward_teacher(next(iter(self.loader)))
+        self.assertGreater(model.teacher[1].running_mean.abs().sum(), 0)
+        model.eval()
+        self.assertFalse(model.teacher[1].training)
 
     def test_sample_masks(self):
         """Exactly half of the crops are masked, with ratios in range."""
-        model = self._make_model(mask_ratio=(0.2, 0.75))
+        model = self._make_model()
         masks = model._sample_masks(8, 100, torch.device("cpu"))
         n_hidden = masks.sum(dim=1)
         self.assertEqual(masks.shape, (8, 100))
@@ -92,7 +113,7 @@ class TestDINOv2(unittest.TestCase):
         self.assertEqual(out["z_student"].shape, (4, 4, 64))
         self.assertEqual(out["z_teacher"].shape, (2, 4, 64))
         out["loss"].backward()
-        self.assertIsNotNone(model.student.mask_token.grad)
+        self.assertIsNotNone(model.mask_token.grad)
         self.assertIsNotNone(model.student_ibot_head.last_layer.weight_v.grad)
 
     def test_fit_transform(self):
@@ -122,15 +143,16 @@ class TestDINOv2(unittest.TestCase):
         lr = {id(p): g.get("lr", 1.0) for g in model._optim_params()
               for p in g["params"]}
         expected = {"patch_embed.proj.weight": 0.5 ** 3 * 0.2,
-                    "pos_embed": 0.5 ** 3, "mask_token": 0.5 ** 3,
+                    "pos_embed": 0.5 ** 3,
                     "blocks.0.attn.qkv.weight": 0.5 ** 2,
                     "blocks.1.attn.qkv.weight": 0.5, "norm.weight": 1.0}
         params = dict(model.student.named_parameters())
         for name, value in expected.items():
             self.assertAlmostEqual(lr[id(params[name])], value, msg=name)
+        self.assertAlmostEqual(lr[id(model.mask_token)], 0.5 ** 3)
         for p in model.student_head.parameters():
             self.assertEqual(lr[id(p)], 1.0)
-        n_params = sum(1 for m in (model.student, model.student_head,
+        n_params = 1 + sum(1 for m in (model.student, model.student_head,
                                    model.student_ibot_head)
                        for _ in m.parameters())
         n_grouped = sum(len(list(g["params"]))
@@ -172,7 +194,7 @@ class TestDINOv2(unittest.TestCase):
             torch.manual_seed(0)
             model = self._make_model(clip_grad=1e-3, clip_grad_heads=heads)
             (model._shared_step(batch)["loss"] * 1e3).backward()
-            model.on_after_backward()
+            model.on_before_optimizer_step(None)
             self.assertLessEqual(norm(model.student), 1e-3 * 1.01)
             for head in (model.student_head, model.student_ibot_head):
                 if heads:

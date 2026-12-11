@@ -14,6 +14,7 @@ from typing import Any, Optional, Union
 import torch
 from pytorch_lightning.utilities.types import LRSchedulerPLType
 from torch import nn
+from torch.nn.modules.batchnorm import _BatchNorm
 from torch.optim import Optimizer
 
 from nidl.estimators.base import BaseEstimator, TransformerMixin
@@ -277,6 +278,17 @@ class DINO(TransformerMixin, BaseEstimator):
         self.clip_grad_heads = clip_grad_heads
 
         self._fill_default_lr_scheduler_kwargs()
+        self.train()  # not called by Lightning: sets the teacher's mode
+
+    def train(self, mode: bool = True):
+        """Keep the teacher in eval mode (no drop path, no dropout), except
+        its batch norms: their running statistics must be updated."""
+        super().train(mode)
+        self.teacher.eval()
+        for module in self.teacher.modules():
+            if isinstance(module, _BatchNorm):
+                module.train(mode)
+        return self
 
     def training_step(
         self,
@@ -393,23 +405,22 @@ class DINO(TransformerMixin, BaseEstimator):
             max_steps=self.trainer.estimated_stepping_batches,
         )
 
-    def on_after_backward(self):
-        """Performs gradient clipping and last layer freeze if required."""
+    def on_before_optimizer_step(self, optimizer: Optimizer):
+        """Performs gradient clipping and last layer freeze if required
+        (here, gradients are already unscaled with fp16)."""
         # clip gradients
         if self.clip_grad and self.clip_grad > 0:
-            for module in self._clipped_modules():
-                torch.nn.utils.clip_grad_norm_(
-                    module.parameters(), self.clip_grad
-                )
+            for params in self._clipped_params():
+                torch.nn.utils.clip_grad_norm_(params, self.clip_grad)
         # zero gradients on last layer
         if self.current_epoch < self.freeze_last_layer:
             for p in self.student_head.last_layer.parameters():
                 p.grad = None
 
-    def _clipped_modules(self) -> list[nn.Module]:
-        """Modules clipped separately: backbone (+ heads)."""
+    def _clipped_params(self) -> list[list[nn.Parameter]]:
+        """Parameters clipped separately: backbone (+ heads)."""
         heads = [self.student_head] if self.clip_grad_heads else []
-        return [self.student, *heads]
+        return [list(m.parameters()) for m in (self.student, *heads)]
 
     def validation_step(
         self,
@@ -525,8 +536,7 @@ class DINO(TransformerMixin, BaseEstimator):
     def _backbone_lr_groups(self) -> list[dict[str, Any]]:
         """Backbone groups with lr multipliers (see `layerwise_lr_decay`)."""
         depth = len(getattr(self.student, "blocks", []))
-        embed = ("patch_embed", "pos_embed", "cls_token", "reg_token",
-                 "mask_token")
+        embed = ("patch_embed", "pos_embed", "cls_token", "reg_token")
         groups: dict[float, list[nn.Parameter]] = {}
         for name, param in self.student.named_parameters():
             if name.startswith(embed):
