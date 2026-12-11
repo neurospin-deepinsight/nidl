@@ -187,6 +187,36 @@
         "url": "https://arxiv.org/abs/2606.14957"
       },
       "code": "https://github.com/NYUMedML/Neuro-JEPA"
+    },
+    {
+      "name": "3DINO ViT-L",
+      "family": "published",
+      "repo_id": "nidl-neurospin/3dino-vit-l",
+      "estimator": "DINOv2",
+      "encoder": "3D ViT-L",
+      "parameters": "307M",
+      "features": 1024,
+      "modality": "Multimodal, multi-organ 3D medical images",
+      "subjects": null,
+      "volumes": "~100K",
+      "pretraining": "DINOv2 adapted to 3D (3DINO) on about 100,000 3D medical images of more than 10 organs",
+      "input": "3D medical image of any modality, resized to 112 x 112 x 112",
+      "preprocessing": "ThreeDINOPreprocessing",
+      "fidelity": "Features match the official code (random weights, float32 precision), preprocessing identical to the official one (MONAI).",
+      "license": "CC-BY-NC-ND 4.0 (non-commercial, no derivatives)",
+      "gated": true,
+      "weights": "https://huggingface.co/AICONSlab/3DINO-ViT",
+      "code": "https://github.com/AICONSlab/3DINO",
+      "paper": {
+        "title": "Xu et al., A generalizable 3D framework and model for self-supervised learning in medical imaging, npj Digital Medicine 2025",
+        "url": "https://doi.org/10.1038/s41746-025-02035-w"
+      },
+      "openbhb": {
+        "modality": "quasiraw",
+        "kwargs": {
+          "input_orientation": "LAS"
+        }
+      }
     }
   ]
 }

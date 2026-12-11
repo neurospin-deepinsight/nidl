@@ -7,7 +7,6 @@
 ##########################################################################
 
 import abc
-import inspect
 import warnings
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -39,17 +38,6 @@ from ..utils.validation import (
     check_is_fitted,
 )
 
-#: Modules of the encoders that can be saved with an estimator.
-ENCODERS_MODULE = "nidl.backbones"
-
-#: Parameters of the trainer and of `BaseEstimator` that are not saved with
-#: an estimator, as they strongly depends on the machine. They can be manually
-#: given to :meth:`BaseEstimator.from_pretrained` if needed.
-RUNTIME_PARAMS = (
-    frozenset(inspect.signature(pl.Trainer.__init__).parameters)
-    | {"callbacks", "save_hparams", "ignore"}
-) - {"self"}
-
 
 class BaseEstimator(HubMixin, pl.LightningModule):
     """Base class for all estimators in the NIDL framework designed for
@@ -69,10 +57,8 @@ class BaseEstimator(HubMixin, pl.LightningModule):
     This class provides:
 
     - a :meth:`fit` method.
-    - :meth:`~nidl.utils.hub.HubMixin.from_pretrained`,
-      :meth:`~nidl.utils.hub.HubMixin.save_pretrained` and
-      :meth:`~nidl.utils.hub.HubMixin.push_to_hub` methods, to share
-      estimators and their weights with the Hugging Face Hub (see
+    - a :meth:`~nidl.utils.hub.HubMixin.from_pretrained` method, to load
+      pretrained estimators from the Hugging Face Hub (see
       :class:`~nidl.utils.hub.HubMixin`).
     - a :meth:`transform` if the child class inherits from
       :class:`TransformerMixin`
@@ -177,37 +163,36 @@ class BaseEstimator(HubMixin, pl.LightningModule):
     instance you can check the type of the input batches using
     `BatchTypingCallback` callback.
 
-    .. rubric:: Sharing estimators
+    .. rubric:: Pretrained estimators
 
-    An estimator is saved, in a local folder or a Hugging Face repository,
-    as a ``model.safetensors`` file holding its weights and a ``config.yaml``
-    file holding its configuration, i.e., the parameters given to its
-    constructor (see :class:`~nidl.utils.config.ConfigMixin`). This file
-    contains:
+    A pretrained estimator is described, in a local folder or a Hugging Face
+    repository, by a ``model.safetensors`` file holding its weights and a
+    ``config.yaml`` file holding the parameters given to its constructor
+    (see :mod:`nidl.utils.hub`). This file contains:
 
-    - ``nidl_version``: the version of nidl that saved it;
+    - ``nidl_version``: the version of nidl that wrote it;
     - ``estimator``: the configuration of the estimator;
     - ``weights`` (optional): for weights published elsewhere, see
       :class:`~nidl.estimators.external.ExternalWeights`. It can also give
       the prefixes of the parameters that the weights do not include, which
       keep their initial values, in ``missing_ok``.
 
-    Only the encoders of ``nidl.backbones`` can be saved, given either as
-    an instance or as a class with their parameters in `encoder_kwargs`.
-
-    The preprocessing of the inputs of the estimator is shared separately,
-    with :meth:`Transform.save_pretrained
-    <nidl.utils.hub.HubMixin.save_pretrained>`, usually in the same
-    repository.
+    The parameters of the trainer, such as `devices`, are not in the
+    configuration: give them to
+    :meth:`~nidl.utils.hub.HubMixin.from_pretrained`. The preprocessing of
+    the inputs of the estimator is described separately, usually in the same
+    repository, and loaded with :meth:`Transform.from_pretrained
+    <nidl.utils.hub.HubMixin.from_pretrained>`.
 
     Examples
     --------
-    >>> from nidl.backbones.volume import resnet18
     >>> from nidl.estimators.ssl import SimCLR
-    >>> model = SimCLR(encoder=resnet18(n_embedding=512), proj_input_dim=512)
-    >>> model.fit(train_loader)
-    >>> model.save_pretrained("my_model")  # or model.push_to_hub("org/repo")
-    >>> model = SimCLR.from_pretrained("my_model", devices=1)
+    >>> from nidl.transforms import Transform
+    >>> repo_id = "nidl-neurospin/neuro-simclr-resnet18"
+    >>> model = SimCLR.from_pretrained(repo_id, devices=1)
+    >>> preprocess = Transform.from_pretrained(
+    ...     repo_id, input_orientation="LAS"
+    ... )
     """
 
     CONFIG_NAME = "config.yaml"
@@ -269,31 +254,6 @@ class BaseEstimator(HubMixin, pl.LightningModule):
     def trainer_params(self):
         return self.trainer_params_
 
-    def _config_params(self) -> dict[str, Any]:
-        """Return the parameters saved in the configuration, without the
-        ones of the trainer depending on the machine."""
-        own = inspect.signature(type(self).__init__).parameters
-        return {
-            name: value
-            for name, value in super()._config_params().items()
-            if name in own or name not in RUNTIME_PARAMS
-        }
-
-    def _check_saveable(self) -> None:
-        check_is_fitted(self)
-        params = self.__dict__.get("_init_params", {})
-        encoder = params.get("encoder")
-        if encoder is None:
-            return
-        cls = encoder if isinstance(encoder, type) else type(encoder)
-        if not f"{cls.__module__}.".startswith(f"{ENCODERS_MODULE}."):
-            raise ValueError(
-                f"The encoder of this {type(self).__name__} cannot be saved: "
-                f"it must be a backbone of {ENCODERS_MODULE}, given as an "
-                "instance, or as a class with its parameters in "
-                f"`encoder_kwargs`, got {cls.__module__}.{cls.__qualname__}."
-            )
-
     def _load_pretrained(
         self,
         config: dict[str, Any],
@@ -321,7 +281,13 @@ class BaseEstimator(HubMixin, pl.LightningModule):
             weights_file = fetch_file(
                 repo_id, self.WEIGHTS_NAME, revision=revision, **fetch_kwargs
             )
-        state_dict = load_safetensors(weights_file)
+        state_dict = (
+            load_safetensors(weights_file)
+            if weights_file.suffix == ".safetensors"
+            else torch.load(
+                weights_file, map_location="cpu", weights_only=True
+            )
+        )
         if "converter" in weights:
             from .external import get_converter
 

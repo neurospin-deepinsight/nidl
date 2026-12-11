@@ -110,6 +110,8 @@ def _openbhb(models, info):
         "     - MAE (years)",
         "     - R²",
     ]
+    # Models without results yet are only listed in the other views.
+    models = [model for model in models if "mae" in model["openbhb"]]
     for model in sorted(models, key=lambda m: m["openbhb"]["mae"]):
         result = model["openbhb"]
         lines += [

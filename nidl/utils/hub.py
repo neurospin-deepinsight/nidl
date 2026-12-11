@@ -7,23 +7,52 @@
 ##########################################################################
 
 """
-Share nidl objects with the Hugging Face Hub.
+Load pretrained nidl objects from the Hugging Face Hub.
 
-Each kind of object is saved in its own file of a repository,
-and loaded with the `from_pretrained` method of its class:
+Each kind of object is described by its own file of a repository, and
+loaded with the `from_pretrained` method of its class:
 
 - an estimator, with :meth:`BaseEstimator.from_pretrained
-  <nidl.utils.hub.HubMixin.from_pretrained>`, from ``config.yaml``
-  and ``model.safetensors``;
+  <nidl.utils.hub.HubMixin.from_pretrained>`, from ``config.yaml`` and
+  ``model.safetensors``;
 - the preprocessing of its inputs, with :meth:`Transform.from_pretrained
   <nidl.utils.hub.HubMixin.from_pretrained>`, from
   ``preprocessor_config.yaml``.
 
-The configuration files are described in :mod:`nidl.utils.config`.
+A configuration file holds the version of nidl that wrote it, and, under a
+key depending on the kind of object (``estimator`` or ``transform``), the
+parameters given to the constructor of the object, with a ``_target_`` key
+giving the import path of its class:
+
+.. code-block:: yaml
+
+    nidl_version: 0.0.3
+    estimator:
+      _target_: nidl.estimators.ssl.simclr.SimCLR
+      encoder:
+        _target_: nidl.backbones.volume.resnet3d.ResNet
+        block:
+          _target_: hydra.utils.get_class
+          path: nidl.backbones.volume.resnet3d.BasicBlock
+        layers: [2, 2, 2, 2]
+      proj_input_dim: 512
+      temperature: 0.1
+
+A dictionary with a ``_target_`` key is built by calling its class with the
+other keys; a class given as a parameter is written as in the
+`instantiate <https://hydra.cc/docs/advanced/instantiate_objects/overview/>`_
+function of Hydra, which is not needed to read it.
+
+Configurations are downloaded from the Hub and are not trusted: they can only
+build the estimators, transforms, modules (:class:`torch.nn.Module`) and
+dataclasses of nidl, and only give the classes of nidl, :mod:`torch.nn` and
+:mod:`torch.optim` as parameters. Any other configuration is rejected before
+anything is built.
 """
 
-import contextlib
-import tempfile
+import dataclasses
+import importlib
+import inspect
 import warnings
 from pathlib import Path
 from typing import Any, ClassVar, Optional, Union
@@ -34,38 +63,36 @@ import yaml
 from pytorch_lightning.utilities.rank_zero import rank_zero_info
 
 from ..info import __version__
-from .config import (
-    ConfigMixin,
-    check_config,
-    get_config,
-    instantiate,
-    is_torchvision_container,
-    resolve_target,
-)
 from .validation import get_cache_dir
 
-#: Key of the version of nidl that saved a configuration file.
+#: Key of the version of nidl that wrote a configuration file.
 VERSION_KEY = "nidl_version"
 
+#: Prefix of the classes that a configuration can build.
+BUILD_PREFIX = "nidl."
 
-class HubMixin(ConfigMixin):
-    """Save, share and load nidl objects with the Hugging Face Hub.
+#: Prefixes of the classes that a configuration can give as parameters.
+CLASS_PREFIXES = ("nidl.", "torch.nn.", "torch.optim.")
 
-    An object is saved in a local folder, or a Hugging Face repository, as:
+#: Target of a class given as a parameter, as in Hydra.
+GET_CLASS = "hydra.utils.get_class"
+
+
+class HubMixin:
+    """Load pretrained nidl objects from a local folder or the Hugging Face
+    Hub.
+
+    An object is described, in a local folder or a Hugging Face repository,
+    by:
 
     - a YAML configuration file, named after :attr:`CONFIG_NAME`, holding
-      the version of nidl that saved it and, under the :attr:`CONFIG_KEY`
-      key, the configuration of the object (see :class:`ConfigMixin
-      <nidl.utils.config.ConfigMixin>`);
-    - its weights, in :attr:`WEIGHTS_NAME`, if it has some.
+      the version of nidl that wrote it and, under the :attr:`CONFIG_KEY`
+      key, the configuration of the object (see :mod:`nidl.utils.hub`);
+    - its weights, if it has some.
 
-    Several kinds of objects can be saved in the same repository, such as an
-    estimator and the preprocessing of its inputs, as their files differ.
-
-    The configuration of the object is built from the parameters given to
-    its constructor. When saving, it is checked that it rebuilds the same
-    object, so that a configuration downloaded from the Hub always gives
-    the object that was saved.
+    Several kinds of objects can be described in the same repository, such
+    as an estimator and the preprocessing of its inputs, as their files
+    differ.
 
     Attributes
     ----------
@@ -73,13 +100,10 @@ class HubMixin(ConfigMixin):
         Name of the configuration file.
     CONFIG_KEY : str
         Key of the configuration of the object in this file.
-    WEIGHTS_NAME : str or None
-        Name of the file of the weights, or None if the object has none.
     """
 
     CONFIG_NAME: ClassVar[str] = "config.yaml"
     CONFIG_KEY: ClassVar[str] = "object"
-    WEIGHTS_NAME: ClassVar[Optional[str]] = None
 
     @classmethod
     def from_pretrained(
@@ -93,14 +117,14 @@ class HubMixin(ConfigMixin):
         data_dir: Optional[Union[str, Path]] = None,
         **kwargs: Any,
     ):
-        """Build an object saved in a local folder or on the Hub.
+        """Build a pretrained object from a local folder or the Hub.
 
         Parameters
         ----------
         repo_id : str or Path
             A Hugging Face repository, such as
-            ``"nidl-neurospin/brainiac-vit-b"``, or a local folder, written
-            by :meth:`save_pretrained`.
+            ``"nidl-neurospin/brainiac-vit-b"``, or a local folder with the
+            same files.
         revision : str or None, default=None
             Commit, branch or tag of the repository. By default, its last
             commit.
@@ -126,7 +150,7 @@ class HubMixin(ConfigMixin):
         obj : object
             The object. Calling this method on a base class, such as
             :class:`~nidl.transforms.transforms.Transform`, returns an
-            instance of the saved subclass.
+            instance of the subclass named in the configuration.
 
         Raises
         ------
@@ -135,7 +159,7 @@ class HubMixin(ConfigMixin):
         ValueError
             If the configuration is not in the nidl format, is not for this
             class, or builds a class that is not allowed (see
-            :func:`~nidl.utils.config.check_config`).
+            :func:`check_config`).
         RuntimeError
             If `strict` and the weights do not match the object.
         """
@@ -147,7 +171,8 @@ class HubMixin(ConfigMixin):
         config_file = fetch_file(
             repo_id, cls.CONFIG_NAME, revision=revision, **fetch_kwargs
         )
-        config = _read_config(config_file)
+        with open(config_file, encoding="utf-8") as f:
+            config = yaml.safe_load(f)
         node = config.get(cls.CONFIG_KEY) if isinstance(config, dict) else None
         if not isinstance(node, dict) or "_target_" not in node:
             raise ValueError(
@@ -155,106 +180,23 @@ class HubMixin(ConfigMixin):
                 f"{cls.CONFIG_NAME} has no '{cls.CONFIG_KEY}' entry."
             )
         _check_version(config.get(VERSION_KEY), repo_id)
-        target = resolve_target(node)
-        if not cls._accepts(target):
+        check_config(node)
+        target = _resolve(node["_target_"])
+        if not issubclass(target, cls):
             hint = (
                 f": use {target.__name__}.from_pretrained instead"
                 if issubclass(target, HubMixin)
                 else ""
             )
-            raise ValueError(
+            raise ValueError(  # ruff: ignore[type-check-without-type-error]
                 f"'{repo_id}' holds a {target.__name__}, not a "
                 f"{cls.__name__}{hint}."
             )
         obj = instantiate(node, **kwargs)
-        if isinstance(obj, HubMixin):
-            obj._load_pretrained(
-                config,
-                repo_id,
-                strict=strict,
-                revision=revision,
-                **fetch_kwargs,
-            )
-        return obj
-
-    def save_pretrained(self, save_directory: Union[str, Path]) -> Path:
-        """Save this object in a local folder.
-
-        Parameters
-        ----------
-        save_directory : str or Path
-            The folder, created if needed. Its files of the same name are
-            replaced, the other ones are kept.
-
-        Returns
-        -------
-        save_directory : Path
-            The folder.
-
-        Raises
-        ------
-        TypeError
-            If a parameter of the object cannot be saved (see
-            :class:`~nidl.utils.config.ConfigMixin`).
-        ValueError
-            If the object cannot be saved, for instance because its modules
-            were changed after its creation, so that its configuration does
-            not rebuild it.
-        RuntimeError
-            If the object is an estimator that is not fitted.
-        """
-        return save_pretrained(self, save_directory)
-
-    def push_to_hub(
-        self,
-        repo_id: str,
-        *,
-        commit_message: Optional[str] = None,
-        private: bool = False,
-        revision: Optional[str] = None,
-        token: Optional[str] = None,
-    ):
-        """Save this object to a Hugging Face repository, in one commit.
-
-        Parameters
-        ----------
-        repo_id : str
-            The repository, such as ``"username/repo-name"``, created if
-            needed. Its files of the same name are replaced, the other ones
-            are kept.
-        commit_message : str or None, default=None
-            The message of the commit. By default, "Upload" and the name of
-            the class.
-        private : bool, default=False
-            Whether a new repository is private.
-        revision : str or None, default=None
-            Branch to push to. By default, the main branch.
-        token : str or None, default=None
-            Hugging Face token. If None, the locally saved token or the
-            `HF_TOKEN` variable is used.
-
-        Returns
-        -------
-        commit : huggingface_hub.CommitInfo
-            The commit, whose `oid` can be given as `revision` to
-            :meth:`from_pretrained`.
-        """
-        return push_to_hub(
-            self,
-            repo_id,
-            commit_message=commit_message,
-            private=private,
-            revision=revision,
-            token=token,
+        obj._load_pretrained(
+            config, repo_id, strict=strict, revision=revision, **fetch_kwargs
         )
-
-    @classmethod
-    def _accepts(cls, target: type) -> bool:
-        """Whether `from_pretrained` of this class can build `target`."""
-        return issubclass(target, cls)
-
-    def _check_saveable(self) -> None:
-        """Raise an error if this object cannot be saved."""
+        return obj
 
     def _load_pretrained(
         self,
@@ -264,129 +206,220 @@ class HubMixin(ConfigMixin):
         strict: bool,
         **fetch_kwargs: Any,
     ) -> None:
-        """Load the weights of this object, built from `config`."""
+        """Load the weights of this object, built from `config`, if any."""
 
 
-def save_pretrained(obj: Any, save_directory: Union[str, Path]) -> Path:
-    """Save a nidl object, or a container of torchvision transforms.
+def check_config(config: Any) -> None:
+    """Check that a configuration only builds allowed classes.
 
-    The object is saved as by :meth:`HubMixin.save_pretrained`. A container
-    of transforms (``Compose``, ``RandomApply``, ``RandomChoice`` or
-    ``RandomOrder``, of ``torchvision.transforms`` or
-    ``torchvision.transforms.v2``) is saved as a transform: it is loaded
-    with :meth:`Transform.from_pretrained
-    <nidl.utils.hub.HubMixin.from_pretrained>`.
+    The classes are checked before anything is built: a configuration
+    downloaded from the Hugging Face Hub cannot run arbitrary code.
 
     Parameters
     ----------
-    obj : HubMixin or torchvision container
-        The object.
-    save_directory : str or Path
-        The folder, created if needed. Its files of the same name are
-        replaced, the other ones are kept.
-
-    Returns
-    -------
-    save_directory : Path
-        The folder.
+    config : object
+        A configuration, or any value of a configuration.
 
     Raises
     ------
-    TypeError
-        If the object, or one of its parameters, cannot be saved.
     ValueError
-        If the configuration of the object does not rebuild it.
-
-    Examples
-    --------
-    >>> from torchvision.transforms import Compose
-    >>> from nidl.transforms import Transform
-    >>> from nidl.transforms.volume.preprocessing import (
-    ...     CropOrPad,
-    ...     ZNormalization,
-    ... )
-    >>> from nidl.utils.hub import save_pretrained
-    >>> preprocessing = Compose([CropOrPad(128), ZNormalization()])
-    >>> save_pretrained(preprocessing, "my_model")
-    PosixPath('my_model')
-    >>> preprocessing = Transform.from_pretrained("my_model")
+        If the configuration builds, or gives as a parameter, a class that
+        is not allowed, or uses a special key other than ``_target_``.
     """
-    hub_class = _hub_class(obj)
-    if isinstance(obj, HubMixin):
-        obj._check_saveable()
-    config = get_config(obj)
-    try:
-        check_config(config)
-    except ValueError as e:
-        raise ValueError(
-            f"This {type(obj).__name__} cannot be saved: {e}"
-        ) from e
-    _check_rebuild(obj, config)
-    save_directory = Path(save_directory)
-    save_directory.mkdir(parents=True, exist_ok=True)
-    if hub_class.WEIGHTS_NAME is not None:
-        Weights.save_pretrained(obj, save_directory / hub_class.WEIGHTS_NAME)
-    _write_config(
-        {VERSION_KEY: __version__, hub_class.CONFIG_KEY: config},
-        save_directory / hub_class.CONFIG_NAME,
+    if isinstance(config, list):
+        for value in config:
+            check_config(value)
+        return
+    if not isinstance(config, dict):
+        return
+    if any(not isinstance(key, str) for key in config):
+        raise ValueError("The keys of a configuration must be strings.")
+    special = sorted(
+        key for key in config if key.startswith("_") and key != "_target_"
     )
-    return save_directory
+    if special:
+        raise ValueError(
+            f"Special keys {special} are not allowed in a configuration."
+        )
+    target = config.get("_target_")
+    if target is None:
+        pass
+    elif not isinstance(target, str):
+        raise ValueError(f"Invalid target {target!r}.")
+    elif target == GET_CLASS:
+        path = config.get("path")
+        if set(config) != {"_target_", "path"} or not isinstance(path, str):
+            raise ValueError(
+                f"A class is given as {{'_target_': '{GET_CLASS}', 'path': "
+                f"...}}, got {config}."
+            )
+        if not _is_allowed_class(path, CLASS_PREFIXES):
+            raise ValueError(
+                f"Class '{path}' cannot be given as a parameter: only the "
+                f"classes of {', '.join(p[:-1] for p in CLASS_PREFIXES)} are "
+                "allowed."
+            )
+    elif not _is_allowed_class(target, (BUILD_PREFIX,), buildable=True):
+        raise ValueError(
+            f"'{target}' cannot be built from a configuration: only the "
+            "estimators, transforms, modules and dataclasses of nidl are "
+            "allowed."
+        )
+    for key, value in config.items():
+        if key != "_target_":
+            check_config(value)
 
 
-def push_to_hub(
-    obj: Any,
-    repo_id: str,
-    *,
-    commit_message: Optional[str] = None,
-    private: bool = False,
-    revision: Optional[str] = None,
-    token: Optional[str] = None,
-):
-    """Save a nidl object, or a container of torchvision transforms, to a
-    Hugging Face repository, in one commit.
+def instantiate(config: dict[str, Any], **kwargs: Any) -> Any:
+    """Build an object from its configuration.
 
-    The object is saved as by :func:`save_pretrained`.
+    The configuration is checked with :func:`check_config`, then its
+    parameters are built recursively and given, with `kwargs`, to the class
+    of the object.
 
     Parameters
     ----------
-    obj : HubMixin or torchvision container
-        The object.
-    repo_id : str
-        The repository, such as ``"username/repo-name"``, created if needed.
-        Its files of the same name are replaced, the other ones are kept.
-    commit_message : str or None, default=None
-        The message of the commit. By default, "Upload" and the name of the
-        class.
-    private : bool, default=False
-        Whether a new repository is private.
-    revision : str or None, default=None
-        Branch to push to. By default, the main branch.
-    token : str or None, default=None
-        Hugging Face token. If None, the locally saved token or the
-        `HF_TOKEN` variable is used.
+    config : dict
+        The configuration, a dictionary with a ``_target_`` key.
+    **kwargs : dict
+        Parameters of the object overriding, or completing, the ones of the
+        configuration. They are given as is: they can be any Python object.
 
     Returns
     -------
-    commit : huggingface_hub.CommitInfo
-        The commit, whose `oid` can be given as `revision` to
-        `from_pretrained`.
+    obj : object
+        The new object.
+
+    Raises
+    ------
+    ValueError
+        If the configuration builds a class that is not allowed (see
+        :func:`check_config`), or if a parameter without default value is
+        neither in the configuration nor in `kwargs`.
+
+    Examples
+    --------
+    >>> from nidl.utils.hub import instantiate
+    >>> transform = instantiate({
+    ...     "_target_": "nidl.transforms.volume.preprocessing.ZNormalization",
+    ...     "eps": 1e-6,
+    ... })
+    >>> type(transform).__name__
+    'ZNormalization'
     """
-    huggingface_hub = _import_hub_dependency("huggingface_hub")
-    api = huggingface_hub.HfApi(token=token)
-    api.create_repo(repo_id, private=private, exist_ok=True)
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        save_pretrained(obj, tmp_dir)
-        return api.upload_folder(
-            repo_id=repo_id,
-            folder_path=tmp_dir,
-            commit_message=commit_message or f"Upload {type(obj).__name__}",
-            revision=revision,
+    if not isinstance(config, dict) or "_target_" not in config:
+        raise ValueError("A configuration is a dictionary with a '_target_'.")
+    check_config(config)
+    target = _resolve(config["_target_"])
+    params = {
+        key: _build(value)
+        for key, value in config.items()
+        if key != "_target_"
+    }
+    params.update(kwargs)
+    parameters = list(inspect.signature(target.__init__).parameters.items())
+    missing = [
+        name
+        for name, parameter in parameters[1:]  # self
+        if parameter.default is inspect.Parameter.empty
+        and parameter.kind
+        in (
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            inspect.Parameter.KEYWORD_ONLY,
+        )
+        and name not in params
+    ]
+    if missing:
+        raise ValueError(
+            f"{target.__name__} needs the parameters {missing}, which are not "
+            "in its configuration: give them as keyword arguments."
+        )
+    return target(**params)
+
+
+def _build(value: Any) -> Any:
+    """Build the objects of a checked configuration value."""
+    if isinstance(value, list):
+        return [_build(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    target = value.get("_target_")
+    if target == GET_CLASS:
+        return _resolve(value["path"])
+    params = {key: _build(item) for key, item in value.items()}
+    if target is None:
+        return params
+    del params["_target_"]
+    return _resolve(target)(**params)
+
+
+def _is_allowed_class(
+    path: str, prefixes: tuple[str, ...], buildable: bool = False
+) -> bool:
+    """Whether `path` names a class defined in a module of `prefixes`.
+
+    The path is checked before importing anything, and the class after, so
+    that a path such as ``nidl.module.subprocess.Popen`` is rejected. A
+    buildable class must be an estimator, a transform, a module or a
+    dataclass.
+    """
+    if not path.startswith(prefixes):
+        return False
+    try:
+        cls = _resolve(path)
+    except ValueError:
+        return False
+    if not isinstance(cls, type) or not f"{cls.__module__}.".startswith(
+        prefixes
+    ):
+        return False
+    return not buildable or (
+        issubclass(cls, (HubMixin, torch.nn.Module))
+        or dataclasses.is_dataclass(cls)
+    )
+
+
+def _resolve(path: str) -> Any:
+    """Import an object from its import path, such as ``pkg.module.Class``."""
+    module_name, _, name = path.rpartition(".")
+    while module_name:
+        try:
+            obj = importlib.import_module(module_name)
+        except ImportError:
+            module_name, _, parent = module_name.rpartition(".")
+            name = f"{parent}.{name}"
+            continue
+        try:
+            for attribute in name.split("."):
+                obj = getattr(obj, attribute)
+        except AttributeError:
+            break
+        return obj
+    raise ValueError(f"Cannot import '{path}'.")
+
+
+def _check_version(version: Optional[str], repo_id: Union[str, Path]) -> None:
+    """Warn if `version` of nidl is more recent than the installed one."""
+    if version is None:
+        return
+    from packaging.version import InvalidVersion, Version
+
+    try:
+        newer = Version(str(version)) > Version(__version__)
+    except InvalidVersion:
+        return
+    if newer:
+        warnings.warn(
+            f"'{repo_id}' was written with nidl {version}, more recent than "
+            f"the installed version ({__version__}): update nidl if it "
+            "cannot be loaded.",
+            stacklevel=3,
         )
 
 
 class Weights:
     """
-    Retrieve, apply, and save model weights or PyTorch Lightning checkpoints.
+    Retrieve and apply model weights or PyTorch Lightning checkpoints.
 
     Parameters
     ----------
@@ -410,8 +443,7 @@ class Weights:
 
     Examples
     --------
-    Save a PyTorch module's weights to a ``.safetensors`` file and reload them
-    into a fresh model instance:
+    Reload the weights of a PyTorch module into a fresh model instance:
 
     >>> import tempfile
     >>> from pathlib import Path
@@ -419,9 +451,9 @@ class Weights:
     >>> import torch.nn as nn
     >>> from nidl.utils.hub import Weights
     >>> with tempfile.TemporaryDirectory() as tmp:
-    ...     weight_file = Path(tmp) / "model.safetensors"
+    ...     weight_file = Path(tmp) / "model.pt"
     ...     model = nn.Linear(4, 2)
-    ...     Weights.save_pretrained(model, weight_file)
+    ...     torch.save(model.state_dict(), weight_file)
     ...     loader = Weights(filepath=weight_file)
     ...     reloaded = nn.Linear(4, 2)
     ...     loader.load_pretrained(reloaded)
@@ -530,32 +562,6 @@ class Weights:
         )
         model.load_state_dict(state_dict, strict=strict)
 
-    @classmethod
-    def save_pretrained(
-        cls,
-        model: torch.nn.Module,
-        weight_file: Union[str, Path],
-    ) -> None:
-        """
-        Save a PyTorch module's state dictionary in ``safetensors`` format.
-
-        Parameters
-        ----------
-        model : torch.nn.Module
-            The PyTorch module whose ``state_dict`` will be serialized.
-        weight_file : str or Path
-            Destination file path where the ``.safetensors`` weights will be
-            written.
-        """
-        safetensors_torch = _import_hub_dependency("safetensors.torch")
-        safetensors_torch.save_file(
-            {
-                name: value.detach().cpu().clone().contiguous()
-                for name, value in model.state_dict().items()
-            },
-            str(weight_file),
-            metadata={"format": "pt"},
-        )
 
 
 def fetch_file(
@@ -654,124 +660,14 @@ def load_safetensors(path: Union[str, Path]) -> dict[str, torch.Tensor]:
     return safetensors_torch.load_file(str(path), device="cpu")
 
 
-def _hub_class(obj: Any) -> type:
-    """Return the class giving the file names of `obj`."""
-    if isinstance(obj, HubMixin):
-        return type(obj)
-    if is_torchvision_container(type(obj)):
-        from ..transforms import Transform
-
-        return Transform
-    raise TypeError(
-        f"{type(obj).__name__} cannot be saved: only the nidl estimators, "
-        "the nidl transforms and the containers of torchvision transforms "
-        "can be."
-    )
-
-
-def _check_rebuild(obj: Any, config: dict[str, Any]) -> None:
-    """Check that `config` rebuilds `obj`, without its weights."""
-    # The parameters without default value left out of the configuration,
-    # such as the orientation of the volumes, are given again.
-    params = obj.__dict__.get("_init_params", {})
-    overrides = {
-        name: params[name]
-        for name in getattr(obj, "_config_exclude", ())
-        if name in params
-    }
-    is_module = isinstance(obj, torch.nn.Module)
-    try:
-        # Modules are built on the meta device, without allocating memory.
-        with torch.device("meta") if is_module else contextlib.nullcontext():
-            clone = instantiate(config, **overrides)
-    except Exception:  # ruff: ignore[blind-except]
-        # Some modules cannot be built on the meta device: retry normally.
-        try:
-            clone = instantiate(config, **overrides)
-        except Exception as e:
-            raise ValueError(
-                f"This {type(obj).__name__} cannot be rebuilt from its "
-                f"configuration: {e}"
-            ) from e
-    if get_config(clone) != config:
-        raise ValueError(
-            f"This {type(obj).__name__} cannot be rebuilt from its "
-            "configuration: its parameters change when it is rebuilt."
-        )
-    if is_module:
-        shapes = {k: tuple(v.shape) for k, v in obj.state_dict().items()}
-        expected = {k: tuple(v.shape) for k, v in clone.state_dict().items()}
-        if shapes != expected:
-            differences = sorted(
-                key
-                for key in set(shapes) | set(expected)
-                if shapes.get(key) != expected.get(key)
-            )
-            raise ValueError(
-                f"The modules of this {type(obj).__name__} differ from the "
-                "ones built from its parameters, for instance because they "
-                "were changed after its creation: it cannot be rebuilt from "
-                f"its configuration. Differences: {differences[:5]}."
-            )
-
-
-def _check_version(version: Optional[str], repo_id: Union[str, Path]) -> None:
-    """Warn if `version` of nidl is more recent than the installed one."""
-    if version is None:
-        return
-    from packaging.version import InvalidVersion, Version
-
-    try:
-        newer = Version(str(version)) > Version(__version__)
-    except InvalidVersion:
-        return
-    if newer:
-        warnings.warn(
-            f"'{repo_id}' was saved with nidl {version}, more recent than "
-            f"the installed version ({__version__}): update nidl if it "
-            "cannot be loaded.",
-            stacklevel=3,
-        )
-
-
-def _read_config(path: Union[str, Path]) -> Any:
-    with open(path, encoding="utf-8") as f:
-        return yaml.safe_load(f)
-
-
-class _ConfigDumper(yaml.SafeDumper):
-    """Write the lists of numbers or strings on one line."""
-
-
-def _represent_list(dumper: yaml.SafeDumper, data: list) -> yaml.Node:
-    flow = all(isinstance(value, (bool, int, float, str)) for value in data)
-    return dumper.represent_sequence(
-        "tag:yaml.org,2002:seq", data, flow_style=flow
-    )
-
-
-_ConfigDumper.add_representer(list, _represent_list)
-
-
-def _write_config(config: dict[str, Any], path: Union[str, Path]) -> None:
-    with open(path, "w", encoding="utf-8") as f:
-        yaml.dump(
-            config,
-            f,
-            Dumper=_ConfigDumper,
-            sort_keys=False,
-            default_flow_style=False,
-        )
 
 
 def _import_hub_dependency(module_name: str):
     """Import a dependency of the `hub` extra."""
-    import importlib
-
     try:
         return importlib.import_module(module_name)
     except ModuleNotFoundError as e:
         raise ModuleNotFoundError(
-            f"'{module_name}' is needed to share models with the Hugging "
+            f"'{module_name}' is needed to load models from the Hugging "
             "Face Hub. Please run 'pip install nidl[hub]' first."
         ) from e

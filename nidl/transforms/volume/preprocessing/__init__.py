@@ -11,6 +11,7 @@ from .pretrained import (
     BrainIACPreprocessing,
     NeuroJEPAPreprocessing,
     NeuroSimCLRPreprocessing,
+    ThreeDINOPreprocessing,
 )
 from .spatial import (
     CropForeground,

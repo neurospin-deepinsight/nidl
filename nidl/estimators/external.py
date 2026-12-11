@@ -34,8 +34,10 @@ The ``weights`` entry contains:
 - ``repo_id``: the Hugging Face repository of the authors;
 - ``revision``: the commit of this repository validated with nidl. It is
   required, so that the weights cannot change without notice;
-- ``filename`` (optional, default `model.safetensors`): the safetensors
-  file holding the weights;
+- ``filename`` (optional, default `model.safetensors`): the file holding
+  the weights, in the safetensors format, or a PyTorch file read with
+  ``torch.load(..., weights_only=True)``, which only unpickles tensors and
+  plain containers;
 - ``converter`` (optional): the name of a subclass of
   :class:`ExternalWeights` defined in this module;
 - ``missing_ok`` (optional): prefixes of the parameters of the estimator
@@ -50,8 +52,10 @@ loaded strictly in the estimator built from the configuration.
 from __future__ import annotations
 
 import abc
+import re
 import sys
 from collections.abc import Mapping
+from typing import ClassVar
 
 import torch
 
@@ -97,8 +101,8 @@ class ExternalWeights(abc.ABC):
     To publish such a model:
 
     1) implement a subclass of :class:`ExternalWeights` in this module;
-    2) write the ``config.yaml`` of the estimator, i.e., its configuration
-       (see :func:`~nidl.utils.config.get_config`), with a ``weights`` entry
+    2) write the ``config.yaml`` of the estimator (see
+       :mod:`nidl.utils.hub`), with a ``weights`` entry
        naming the repository, the revision and the converter;
     3) check that the estimator loaded with
        :meth:`~nidl.utils.hub.HubMixin.from_pretrained` returns the
@@ -116,8 +120,9 @@ class ExternalWeights(abc.ABC):
 
         Parameters
         ----------
-        state_dict : mapping of str to torch.Tensor
-            The weights, as published by their authors.
+        state_dict : mapping
+            The weights, as published by their authors: the state
+            dictionary, or the dictionary holding it.
 
         Returns
         -------
@@ -153,6 +158,64 @@ class NeuroJEPAWeights(ExternalWeights):
                 converted[name] = value
                 continue
             name = name[len(self.prefix) :]
-            converted[f"context_encoder.vit.{name}"] = value
-            converted[f"target_encoder.vit.{name}"] = value
+            converted[f"context_encoder.{name}"] = value
+            converted[f"target_encoder.{name}"] = value
+        return converted
+
+
+class ThreeDINOWeights(ExternalWeights):
+    """Official 3DINO-ViT weights [1]_, gated, under CC-BY-NC-ND 4.0.
+
+    The file is the teacher checkpoint of the official DINOv2 code, as
+    adapted to 3D volumes by 3DINO: ``{"teacher": state_dict}``, holding the
+    weights of the ViT (`backbone.`), of the DINO head (`dino_head.`) and of
+    the iBOT head (`ibot_head.`). The blocks of the ViT are stored in chunks
+    (`backbone.blocks.<chunk>.<block>.`).
+
+    The teacher is loaded in both the teacher and the student of
+    :class:`~nidl.estimators.ssl.DINOv2`, with their heads, and its mask
+    token in `mask_token`.
+
+    References
+    ----------
+    .. [1] Xu et al., "A generalizable 3D framework and model for
+           self-supervised learning in medical imaging", npj Digital
+           Medicine, 2025. https://github.com/AICONSlab/3DINO
+    """
+
+    #: Prefixes of the official weights, and of the nidl modules they are
+    #: loaded in.
+    modules: ClassVar[dict[str, tuple[str, ...]]] = {
+        "backbone.": ("teacher.", "student.", "encoder."),
+        "dino_head.": ("teacher_head.", "student_head."),
+        "ibot_head.": ("teacher_ibot_head.", "student_ibot_head."),
+    }
+
+    def convert(
+        self, state_dict: Mapping[str, torch.Tensor]
+    ) -> dict[str, torch.Tensor]:
+        state_dict = state_dict.get("teacher", state_dict)
+        converted = {}
+        for name, value in state_dict.items():
+            name = name.removeprefix("module.")
+            if name == "backbone.mask_token":
+                converted["mask_token"] = value.reshape(1, 1, -1)
+                continue
+            # Chunked blocks: blocks.<chunk>.<block>. -> blocks.<block>.
+            name = re.sub(
+                r"^backbone\.blocks\.\d+\.(\d+)\.",
+                r"backbone.blocks.\1.",
+                name,
+            )
+            name = re.sub(
+                r"^(dino_head|ibot_head)\.mlp\.", r"\1.layers.", name
+            )
+            prefix = next(
+                (p for p in self.modules if name.startswith(p)), None
+            )
+            if prefix is None:
+                converted[name] = value
+                continue
+            for target in self.modules[prefix]:
+                converted[target + name[len(prefix) :]] = value
         return converted

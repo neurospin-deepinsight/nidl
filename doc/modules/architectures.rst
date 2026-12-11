@@ -43,11 +43,6 @@ Volume
 Classes that implement architectures that can be applied on brain volumes and
 various utility functions.
 
-These architectures record the parameters given to their constructor (see
-:class:`~nidl.utils.config.ConfigMixin`): an estimator using one of them as
-encoder can be saved with
-:meth:`~nidl.utils.hub.HubMixin.save_pretrained`.
-
 .. currentmodule:: nidl.backbones.volume
 
 .. autosummary::

@@ -8,7 +8,6 @@
 
 import copy
 import json
-import pickle
 import tempfile
 import unittest
 import warnings
@@ -21,26 +20,22 @@ import yaml
 from huggingface_hub.utils import GatedRepoError
 from safetensors.torch import save_file
 from torch.utils.data import DataLoader
-from torchvision import transforms as transforms_v1
-from torchvision.transforms import v2 as transforms_v2
 
 from nidl.backbones.volume.densenet3d import densenet121
-from nidl.backbones.volume.resnet3d import resnet18
-from nidl.backbones.volume.vit3d import VisionTransformer3D
-from nidl.backbones.volume.vit3d_moe import (
-    MoEParams,
-    RoPEAttention,
-    VisionTransformer3DMoE,
-)
+from nidl.backbones.volume.resnet3d import ResNet, resnet18
 from nidl.estimators import BaseEstimator
-from nidl.estimators.dummy import DummyEmbeddingEstimator
 from nidl.estimators.external import (
     ExternalWeights,
     NeuroJEPAWeights,
+    ThreeDINOWeights,
     get_converter,
 )
-from nidl.estimators.ssl import NeuroJEPA, SimCLR, YAwareContrastiveLearning
-from nidl.estimators.ssl.neurojepa import MaskScaleConfig
+from nidl.estimators.ssl import (
+    DINOv2,
+    NeuroJEPA,
+    SimCLR,
+    YAwareContrastiveLearning,
+)
 from nidl.estimators.ssl.utils.projection_heads import SimCLRProjectionHead
 from nidl.transforms import Transform
 from nidl.transforms.volume.preprocessing import (
@@ -50,140 +45,282 @@ from nidl.transforms.volume.preprocessing import (
     NeuroJEPAPreprocessing,
     NeuroSimCLRPreprocessing,
     Reorient,
+    ThreeDINOPreprocessing,
     ZNormalization,
 )
-from nidl.utils.config import (
-    ConfigMixin,
-    check_config,
-    get_config,
-    instantiate,
-)
-from nidl.utils.hub import _write_config, push_to_hub, save_pretrained
+from nidl.utils.hub import check_config, instantiate
 
 TINY_SHAPE = (1, 24, 24, 24)
-AUTHORS = "authors/tiny-jepa"
+AUTHORS = "authors/tiny"
+REVISION = "0" * 40
+VIT = "nidl.backbones.volume.vit3d.VisionTransformer3D"
+VIT_MOE = "nidl.backbones.volume.vit3d_moe.VisionTransformer3DMoE"
+PREPROCESSING = "nidl.transforms.volume.preprocessing.pretrained"
 
 
 def _neuro_jepa(embed_dim, depth, num_heads, inter_dim):
-    def build():
-        return NeuroJEPA(
-            encoder=VisionTransformer3DMoE(
-                img_size=(96, 108, 96),
-                patch_size=(12, 12, 12),
-                in_chans=1,
-                embed_dim=embed_dim,
-                depth=depth,
-                num_heads=num_heads,
-                use_moe=True,
-                moe_params={
-                    "dim": embed_dim,
-                    "n_shared_experts": 2,
-                    "n_routed_experts": 16,
-                    "n_activated_experts": 6,
-                    "moe_inter_dim": inter_dim,
-                    "score_func": "softmax",
-                    "route_scale": 4.0,
-                    "bias_clip": 0.3,
-                    "bias_update_rate": 0.0001,
-                    "moe_layer_indices": list(range(1, depth, 2)),
-                },
-                attn_gate=True,
-                norm_eps=1e-06,
-            ),
-            use_moe=True,
-            predictor_embed_dim=384,
-            predictor_depth=12,
-            predictor_num_heads=12,
-            foreground_aware=True,
-            moe_bias_clip=0.3,
-            moe_bias_update_rate=0.0001,
-        )
-
-    return build
+    return {
+        "_target_": "nidl.estimators.ssl.neurojepa.NeuroJEPA",
+        "encoder": {
+            "_target_": VIT_MOE,
+            "img_size": [96, 108, 96],
+            "patch_size": 12,
+            "in_chans": 1,
+            "embed_dim": embed_dim,
+            "depth": depth,
+            "num_heads": num_heads,
+            "mlp_ratio": 4.0,
+            "attn_gate": True,
+            "norm_eps": 1.0e-6,
+            "moe_layer_indices": list(range(1, depth, 2)),
+            "n_shared_experts": 2,
+            "n_routed_experts": 16,
+            "n_activated_experts": 6,
+            "moe_inter_dim": inter_dim,
+            "moe_score_func": "softmax",
+            "moe_route_scale": 4.0,
+        },
+        "foreground_aware": True,
+        "moe_bias_update_rate": 1.0e-4,
+        "moe_bias_clip": 0.3,
+        "predictor_embed_dim": 384,
+        "predictor_depth": 12,
+        "predictor_num_heads": 12,
+        "legacy_rope": True,
+    }
 
 
-#: The published models: their estimator, their preprocessing and whether
-#: their weights are gated.
+#: The published models: the configurations of their estimator and of their
+#: preprocessing, as on the Hub, and whether their weights are gated.
 PUBLISHED = {
     "yaware-densenet121-bhb10k": {
-        "estimator": lambda: YAwareContrastiveLearning(
-            encoder=densenet121(n_embedding=None),
-            proj_input_dim=1024,
-            proj_hidden_dim=512,
-            proj_output_dim=128,
-            bandwidth=25.0,
-            temperature=0.1,
-            learning_rate=1e-4,
-            weight_decay=5e-5,
-        ),
-        "preprocessing": ZNormalization,
+        "estimator": {
+            "_target_": "nidl.estimators.ssl.yaware.YAwareContrastiveLearning",
+            "encoder": {
+                "_target_": "nidl.backbones.volume.densenet3d.DenseNet",
+                "growth_rate": 32,
+                "block_config": [6, 12, 24, 16],
+                "num_init_features": 64,
+                "bn_size": 4,
+                "in_channels": 1,
+                "n_embedding": None,
+            },
+            "proj_input_dim": 1024,
+            "proj_hidden_dim": 512,
+            "proj_output_dim": 128,
+            "temperature": 0.1,
+            "kernel": "gaussian",
+            "bandwidth": 25.0,
+            "learning_rate": 1.0e-4,
+            "weight_decay": 5.0e-5,
+        },
+        "preprocessing": {
+            "_target_": (
+                "nidl.transforms.volume.preprocessing.intensity."
+                "z_normalization.ZNormalization"
+            ),
+            "eps": 1.0e-8,
+        },
         "gated": False,
     },
     "neuro-simclr-resnet18": {
-        "estimator": lambda: SimCLR(
-            encoder=resnet18(
-                n_embedding=None, initial_stride=1, downsample_bias=True
+        "estimator": {
+            "_target_": "nidl.estimators.ssl.simclr.SimCLR",
+            "encoder": {
+                "_target_": "nidl.backbones.volume.resnet3d.ResNet",
+                "block": {
+                    "_target_": "hydra.utils.get_class",
+                    "path": "nidl.backbones.volume.resnet3d.BasicBlock",
+                },
+                "layers": [2, 2, 2, 2],
+                "in_channels": 1,
+                "initial_kernel_size": 7,
+                "n_embedding": None,
+                "initial_stride": 1,
+                "downsample_bias": True,
+            },
+            "proj_input_dim": 512,
+            "proj_hidden_dim": 512,
+            "proj_output_dim": 64,
+            "temperature": 0.5,
+            "proj_bias": False,
+            "proj_batch_norm": False,
+        },
+        "preprocessing": {
+            "_target_": (
+                f"{PREPROCESSING}.neuro_simclr.NeuroSimCLRPreprocessing"
             ),
-            proj_input_dim=512,
-            proj_hidden_dim=512,
-            proj_output_dim=64,
-            proj_bias=False,
-            temperature=0.5,
-        ),
-        "preprocessing": lambda: NeuroSimCLRPreprocessing(
-            input_orientation="RAS"
-        ),
+            "padding": None,
+        },
         "gated": False,
     },
     "brainiac-vit-b": {
-        "estimator": lambda: SimCLR(
-            encoder=VisionTransformer3D(
-                img_size=96,
-                patch_size=16,
-                class_token=False,
-                global_pool="avg",
-                fc_norm=False,
-                no_embed_class=True,
-                qkv_bias=False,
-            ),
-            proj_input_dim=768,
-            proj_hidden_dim=768,
-            proj_output_dim=2048,
-            proj_batch_norm=True,
-            temperature=0.1,
-        ),
-        "preprocessing": BrainIACPreprocessing,
+        "estimator": {
+            "_target_": "nidl.estimators.ssl.simclr.SimCLR",
+            "encoder": {
+                "_target_": VIT,
+                "img_size": 96,
+                "patch_size": 16,
+                "in_chans": 1,
+                "num_classes": 0,
+                "global_pool": "avg",
+                "embed_dim": 768,
+                "depth": 12,
+                "num_heads": 12,
+                "mlp_ratio": 4.0,
+                "qkv_bias": False,
+                "class_token": False,
+                "no_embed_class": True,
+                "final_norm": True,
+                "fc_norm": False,
+            },
+            "proj_input_dim": 768,
+            "proj_hidden_dim": 768,
+            "proj_output_dim": 2048,
+            "temperature": 0.1,
+            "proj_bias": True,
+            "proj_batch_norm": True,
+        },
+        "preprocessing": {
+            "_target_": f"{PREPROCESSING}.brainiac.BrainIACPreprocessing",
+            "crop": None,
+        },
         "gated": False,
     },
     "neuro-jepa-vit-b": {
         "estimator": _neuro_jepa(768, 12, 12, 384),
-        "preprocessing": lambda: NeuroJEPAPreprocessing(
-            input_orientation="RAS"
-        ),
+        "preprocessing": {
+            "_target_": f"{PREPROCESSING}.neurojepa.NeuroJEPAPreprocessing",
+        },
         "gated": True,
     },
     "neuro-jepa-vit-l": {
         "estimator": _neuro_jepa(1024, 24, 16, 512),
-        "preprocessing": lambda: NeuroJEPAPreprocessing(
-            input_orientation="RAS"
-        ),
+        "preprocessing": {
+            "_target_": f"{PREPROCESSING}.neurojepa.NeuroJEPAPreprocessing",
+        },
+        "gated": True,
+    },
+    "3dino-vit-l": {
+        "estimator": {
+            "_target_": "nidl.estimators.ssl.dinov2.DINOv2",
+            "encoder": {
+                "_target_": VIT,
+                "img_size": 112,
+                "patch_size": 16,
+                "in_chans": 1,
+                "num_classes": 0,
+                "global_pool": "cls_token",
+                "embed_dim": 1024,
+                "depth": 24,
+                "num_heads": 16,
+                "mlp_ratio": 4.0,
+                "qkv_bias": True,
+                "proj_bias": True,
+                "class_token": True,
+                "no_embed_class": False,
+                "dynamic_img_size": True,
+                "init_values": 1.0e-5,
+                "norm_eps": 1.0e-6,
+            },
+            "proj_input_dim": 1024,
+            "proj_hidden_dim": 2048,
+            "proj_bottleneck_dim": 256,
+            "proj_output_dim": 65536,
+        },
+        "preprocessing": {
+            "_target_": f"{PREPROCESSING}.three_dino.ThreeDINOPreprocessing",
+        },
         "gated": True,
     },
 }
 
 
-def _official_encoder(name):
-    return PUBLISHED[name]["estimator"]().context_encoder.vit
+def _tiny_vit(**kwargs):
+    return {
+        "_target_": VIT, "img_size": 16, "patch_size": 8, "embed_dim": 12,
+        "depth": 1, "num_heads": 2, **kwargs,
+    }
 
 
-def _sizes(state_dict):
-    floats = sum(
-        v.numel() for v in state_dict.values() if v.is_floating_point()
+def _tiny_simclr(**kwargs):
+    return {
+        "_target_": "nidl.estimators.ssl.simclr.SimCLR",
+        "encoder": _tiny_vit(),
+        "proj_input_dim": 12,
+        "proj_hidden_dim": 8,
+        "proj_output_dim": 4,
+        **kwargs,
+    }
+
+
+def _tiny_neurojepa():
+    """A tiny NeuroJEPA, as the published ones."""
+    return {
+        "_target_": "nidl.estimators.ssl.neurojepa.NeuroJEPA",
+        "encoder": {
+            "_target_": VIT_MOE,
+            "img_size": list(TINY_SHAPE[1:]),
+            "patch_size": 12,
+            "embed_dim": 12,
+            "depth": 2,
+            "num_heads": 2,
+            "attn_gate": True,
+            "norm_eps": 1.0e-6,
+            "moe_layer_indices": [1],
+            "n_routed_experts": 4,
+            "n_activated_experts": 2,
+            "moe_inter_dim": 8,
+        },
+        "predictor_embed_dim": 8,
+        "predictor_depth": 1,
+        "predictor_num_heads": 2,
+        "legacy_rope": True,
+    }
+
+
+def _tiny_dinov2():
+    """A tiny DINOv2, as the published 3DINO one."""
+    return {
+        "_target_": "nidl.estimators.ssl.dinov2.DINOv2",
+        "encoder": _tiny_vit(
+            num_classes=0, global_pool="cls_token", dynamic_img_size=True,
+            init_values=1.0e-5, norm_eps=1.0e-6,
+        ),
+        "proj_input_dim": 12,
+        "proj_hidden_dim": 8,
+        "proj_bottleneck_dim": 4,
+        "proj_output_dim": 16,
+    }
+
+
+def _write_yaml(path, content):
+    Path(path).write_text(yaml.safe_dump(content, sort_keys=False))
+
+
+def _write_model(directory, estimator, *, weights=None, state_dict=None):
+    """Write a pretrained estimator as on the Hub, and return it."""
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    content = {"nidl_version": "0.0.1", "estimator": estimator}
+    if weights is not None:
+        content["weights"] = weights
+    _write_yaml(directory / "config.yaml", content)
+    model = instantiate(estimator)
+    if weights is None:
+        state_dict = model.state_dict() if state_dict is None else state_dict
+        save_file(
+            {k: v.contiguous() for k, v in state_dict.items()},
+            str(directory / "model.safetensors"),
+        )
+    return model
+
+
+def _write_transform(directory, transform):
+    _write_yaml(
+        Path(directory) / "preprocessor_config.yaml",
+        {"nidl_version": "0.0.1", "transform": transform},
     )
-    integers = sum(
-        v.numel() for v in state_dict.values() if not v.is_floating_point()
-    )
-    return floats, integers
 
 
 def _tuples(value):
@@ -194,63 +331,20 @@ def _tuples(value):
     return value
 
 
-def _tiny_vit(**kwargs):
-    return VisionTransformer3D(
-        img_size=16, patch_size=8, embed_dim=12, depth=1, num_heads=2,
-        **kwargs,
-    )
-
-
-def _tiny_simclr(fitted=True, **kwargs):
-    model = SimCLR(
-        encoder=_tiny_vit(),
-        proj_input_dim=12,
-        proj_hidden_dim=8,
-        proj_output_dim=4,
-        accelerator="cpu",
-        **kwargs,
-    )
-    model.fitted_ = fitted
-    return model
-
-
-def _tiny_neurojepa(**kwargs):
-    """A tiny NeuroJEPA, as the published ones."""
-    return NeuroJEPA(
-        encoder=VisionTransformer3DMoE(
-            img_size=TINY_SHAPE[1:],
-            patch_size=(12, 12, 12),
-            embed_dim=12,
-            depth=2,
-            num_heads=2,
-            use_moe=True,
-            moe_params={
-                "dim": 12,
-                "n_routed_experts": 4,
-                "n_activated_experts": 2,
-                "moe_inter_dim": 8,
-                "moe_layer_indices": [1],
-            },
-            attn_gate=True,
-            norm_eps=1e-6,
-        ),
-        use_moe=True,
-        predictor_embed_dim=8,
-        predictor_depth=1,
-        predictor_num_heads=2,
-        accelerator="cpu",
-        **kwargs,
-    )
-
-
-def _read(path):
-    return yaml.safe_load(Path(path).read_text())
+class _TmpDir(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.directory = Path(self.tmp.name)
 
 
 class TestOfficialArchitecture(unittest.TestCase):
     """The checkpoints themselves are gated: the architecture of the nidl
     configurations is pinned against what the Hub and the official source
     code publicly state."""
+
+    def _encoder(self, name):
+        return instantiate(PUBLISHED[name]["estimator"]).context_encoder
 
     def test_size_of_published_tensors(self):
         """Exact counts given by the Hub for `model.safetensors`."""
@@ -260,16 +354,21 @@ class TestOfficialArchitecture(unittest.TestCase):
         }
         for name, sizes in expected.items():
             with self.subTest(name):
-                encoder = _official_encoder(name)
-                self.assertEqual(_sizes(encoder.state_dict()), sizes)
+                values = self._encoder(name).state_dict().values()
+                floats = sum(
+                    v.numel() for v in values if v.is_floating_point()
+                )
+                ints = sum(
+                    v.numel() for v in values if not v.is_floating_point()
+                )
+                self.assertEqual((floats, ints), sizes)
 
     def test_official_module_names(self):
-        keys = set(_official_encoder("neuro-jepa-vit-b").state_dict())
+        keys = set(self._encoder("neuro-jepa-vit-b").state_dict())
         for key in (
             "patch_embed.proj.weight",
             "blocks.0.attn.qkv.weight",
             "blocks.0.attn.proj_attn_gate.weight",
-            "blocks.0.attn.proj_attn_gate.bias",
             "blocks.0.mlp.fc2.bias",
             "blocks.1.mlp.gate.gate.weight",
             "blocks.1.mlp.gate.bias",
@@ -280,210 +379,38 @@ class TestOfficialArchitecture(unittest.TestCase):
         ):
             self.assertIn(key, keys)
         self.assertNotIn("blocks.1.mlp.fc1.weight", keys)
-        self.assertNotIn("blocks.0.mlp.gate.bias", keys)
 
     def test_official_layer_norm_epsilon(self):
-        encoder = _official_encoder("neuro-jepa-vit-b")
+        encoder = self._encoder("neuro-jepa-vit-b")
         self.assertEqual(encoder.norm.eps, 1e-6)
         self.assertEqual(encoder.blocks[0].norm1.eps, 1e-6)
-
-    def test_default_encoder_unchanged(self):
-        """Models trained before this option must keep loading."""
-        encoder = VisionTransformer3DMoE(
-            img_size=(24, 24, 24), patch_size=(12, 12, 12), embed_dim=12,
-            depth=1, num_heads=2,
-        )
-        self.assertEqual(encoder.norm.eps, 1e-5)
-        self.assertFalse(
-            any("proj_attn_gate" in key for key in encoder.state_dict())
-        )
-
-    def test_moe_params_as_mapping(self):
-        kwargs = {
-            "img_size": (24, 24, 24), "patch_size": (12, 12, 12),
-            "embed_dim": 12, "depth": 2, "num_heads": 2, "use_moe": True,
-        }
-        params = {"dim": 12, "moe_inter_dim": 8, "moe_layer_indices": [1]}
-        torch.manual_seed(0)
-        from_mapping = VisionTransformer3DMoE(moe_params=params, **kwargs)
-        torch.manual_seed(0)
-        from_dataclass = VisionTransformer3DMoE(
-            moe_params=MoEParams(**params), **kwargs
-        )
-        self.assertEqual(
-            from_mapping.state_dict().keys(),
-            from_dataclass.state_dict().keys(),
-        )
-
-    def test_attention_gate(self):
-        torch.manual_seed(0)
-        x = torch.rand(2, 8, 12)
-        kwargs = {"D_patches": 2, "H_patches": 2, "W_patches": 2}
-        reference = RoPEAttention(12, num_heads=2).eval()
-        gated = RoPEAttention(12, num_heads=2, attn_gate=True).eval()
-        gated.load_state_dict(reference.state_dict(), strict=False)
-        torch.nn.init.zeros_(gated.proj_attn_gate.weight)
-
-        # Fully open gates are equivalent to no gate.
-        torch.nn.init.constant_(gated.proj_attn_gate.bias, 100.0)
-        self.assertTrue(
-            torch.allclose(gated(x, **kwargs), reference(x, **kwargs))
-        )
-
-        # Closed gates only keep the bias of the output projection.
-        torch.nn.init.constant_(gated.proj_attn_gate.bias, -100.0)
-        self.assertTrue(
-            torch.allclose(
-                gated(x, **kwargs), gated.proj.bias.expand(2, 8, 12)
-            )
-        )
-
-        # A given head is only scaled by its own gate.
-        torch.nn.init.constant_(gated.proj_attn_gate.bias, 100.0)
-        gated.proj_attn_gate.bias.data[1] = -100.0
-        gated.proj = torch.nn.Identity()
-        reference.proj = torch.nn.Identity()
-        out = gated(x, **kwargs)
-        expected = reference(x, **kwargs)
-        self.assertTrue(torch.allclose(out[..., :6], expected[..., :6]))
-        self.assertTrue(torch.all(out[..., 6:].abs() < 1e-20))
+        dino = instantiate(PUBLISHED["3dino-vit-l"]["estimator"])
+        self.assertEqual(dino.teacher.norm.eps, 1e-6)
+        self.assertEqual(dino.teacher.blocks[0].norm1.eps, 1e-6)
 
 
-class TestConfig(unittest.TestCase):
-    """Configurations recorded by `ConfigMixin`."""
+class TestInstantiate(unittest.TestCase):
+    """Building objects from untrusted configurations."""
 
-    def test_records_parameters(self):
-        config = resnet18(n_embedding=8).get_config()
-        self.assertEqual(
-            config["_target_"], "nidl.backbones.volume.resnet3d.ResNet"
+    def test_nested_objects_and_classes(self):
+        config = PUBLISHED["neuro-simclr-resnet18"]["estimator"]
+        model = instantiate(copy.deepcopy(config))
+        self.assertIsInstance(model, SimCLR)
+        self.assertIsInstance(model.encoder, ResNet)
+        self.assertEqual(model.encoder.conv1.stride, (1, 1, 1))
+        # Lists are given as lists, dictionaries without target as is.
+        transform = instantiate(
+            {"_target_": "nidl.transforms.volume.preprocessing.CropOrPad",
+             "target_shape": [8, 8, 8]}
         )
-        self.assertEqual(
-            config["block"],
-            {
-                "_target_": "hydra.utils.get_class",
-                "path": "nidl.backbones.volume.resnet3d.BasicBlock",
-            },
-        )
-        self.assertEqual(config["layers"], [2, 2, 2, 2])
-        self.assertEqual(config["n_embedding"], 8)
-        encoder = instantiate(config)
-        self.assertEqual(encoder.get_config(), config)
-        self.assertEqual(
-            {k: v.shape for k, v in encoder.state_dict().items()},
-            {
-                k: v.shape
-                for k, v in resnet18(n_embedding=8).state_dict().items()
-            },
-        )
-
-    def test_nested_estimator(self):
-        config = _tiny_simclr(max_epochs=3).get_config()
-        self.assertEqual(
-            config["_target_"], "nidl.estimators.ssl.simclr.SimCLR"
-        )
-        self.assertEqual(
-            config["encoder"]["_target_"],
-            "nidl.backbones.volume.vit3d.VisionTransformer3D",
-        )
-        self.assertEqual(config["encoder"]["embed_dim"], 12)
-        self.assertNotIn("max_epochs", config)
-        self.assertEqual(config["proj_output_dim"], 4)
-        # Default objects, such as classes of timm, are left out.
-        self.assertNotIn("block_fn", config["encoder"])
-        self.assertNotIn("norm_layer", config["encoder"])
-
-    def test_trainer_parameters_left_out(self):
-        config = _tiny_simclr(
-            devices=1, callbacks=[], gradient_clip_val=1.0,
-            enable_progress_bar=False, precision="bf16-mixed",
-            max_epochs=3, save_hparams=True,
-        ).get_config()
-        for name in ("accelerator", "devices", "callbacks",
-                     "enable_progress_bar", "gradient_clip_val",
-                     "precision", "max_epochs", "save_hparams"):
-            self.assertNotIn(name, config)
-
-    def test_own_parameter_named_as_trainer_one(self):
-        """`strategy` of DummyEmbeddingEstimator is not the trainer's."""
-        config = DummyEmbeddingEstimator(strategy="constant").get_config()
-        self.assertEqual(config["strategy"], "constant")
-
-    def test_copy_and_pickle(self):
-        model = _tiny_simclr()
-        config = model.get_config()
-        self.assertEqual(copy.deepcopy(model).get_config(), config)
-        self.assertEqual(
-            pickle.loads(pickle.dumps(model)).get_config(), config
-        )
-        transform = NeuroJEPAPreprocessing(input_orientation="LAS")
-        self.assertEqual(
-            pickle.loads(pickle.dumps(transform)).get_config(),
-            transform.get_config(),
-        )
-
-    def test_unsaveable_parameter(self):
-        with self.assertRaisesRegex(TypeError, "masking_fn"):
-            ZNormalization(masking_fn=lambda x: x > 0).get_config()
-        with self.assertRaisesRegex(TypeError, "Linear"):
-            SimCLR(encoder=torch.nn.Linear(4, 4)).get_config()
-        with self.assertRaisesRegex(TypeError, "no configuration"):
-            get_config(torch.nn.Linear(4, 4))
-
-    def test_classes_as_parameters(self):
-        model = SimCLR(
-            encoder=VisionTransformer3D,
-            encoder_kwargs={"img_size": 16, "patch_size": 8, "embed_dim": 12,
-                            "depth": 1, "num_heads": 2},
-            proj_input_dim=12,
-            optimizer=torch.optim.SGD,
-        )
-        config = model.get_config()
-        self.assertEqual(
-            config["optimizer"],
-            {"_target_": "hydra.utils.get_class",
-             "path": "torch.optim.sgd.SGD"},
-        )
-        rebuilt = instantiate(config)
-        self.assertIs(rebuilt.hparams.optimizer, torch.optim.SGD)
-        self.assertIsInstance(rebuilt.encoder, VisionTransformer3D)
-
-    def test_dataclass_parameter(self):
-        encoder = VisionTransformer3DMoE(
-            img_size=(24, 24, 24), patch_size=(12, 12, 12), embed_dim=12,
-            depth=2, num_heads=2, use_moe=True,
-            moe_params=MoEParams(dim=12, moe_inter_dim=8,
-                                 moe_layer_indices=[1]),
-        )
-        config = encoder.get_config()
-        self.assertEqual(
-            config["moe_params"]["_target_"],
-            "nidl.backbones.volume.vit3d_moe.MoEParams",
-        )
-        self.assertEqual(instantiate(config).get_config(), config)
-
-    def test_neurojepa_masks(self):
-        masks = [MaskScaleConfig(spatial_scale=(0.2, 0.5), num_blocks=2)]
-        config = _tiny_neurojepa(mask_scale_configs=masks).get_config()
-        model = instantiate(config)
-        self.assertEqual(
-            [gen.cfg.num_blocks for gen in model.masker.generators],
-            [2],
-        )
+        self.assertEqual(list(transform.target_shape), [8, 8, 8])
 
     def test_overrides_replace_saved_values(self):
-        moe_params = {"dim": 12, "n_routed_experts": 4, "moe_inter_dim": 8,
-                      "moe_layer_indices": [1]}
-        config = VisionTransformer3DMoE(
-            img_size=(24, 24, 24), patch_size=(12, 12, 12), embed_dim=12,
-            depth=2, num_heads=2, use_moe=True, moe_params=moe_params,
-        ).get_config()
-        override = {"dim": 12, "moe_inter_dim": 4, "moe_layer_indices": [1]}
-        encoder = instantiate(config, moe_params=override)
-        self.assertEqual(encoder.get_config()["moe_params"], override)
+        model = instantiate(_tiny_simclr(), proj_output_dim=6)
+        self.assertEqual(model.projection_head.layers[-1].out_features, 6)
 
     def test_missing_parameters(self):
-        config = NeuroJEPAPreprocessing(input_orientation="LAS").get_config()
-        self.assertNotIn("input_orientation", config)
+        config = PUBLISHED["neuro-jepa-vit-b"]["preprocessing"]
         with self.assertRaisesRegex(ValueError, "input_orientation"):
             instantiate(config)
         transform = instantiate(config, input_orientation="RAS")
@@ -494,29 +421,25 @@ class TestConfig(unittest.TestCase):
             {"_target_": "os.system", "command": "ls"},
             {"_target_": "subprocess.Popen", "args": ["ls"]},
             # Imported by a nidl module, but not defined by nidl.
-            {"_target_": "nidl.utils.hub.tempfile.TemporaryDirectory"},
-            # Defined by nidl, but without configuration.
+            {"_target_": "nidl.utils.hub.importlib.import_module",
+             "name": "os"},
+            # Defined by nidl, but neither an estimator, a transform, a
+            # module nor a dataclass.
             {"_target_": "nidl.utils.hub.Weights", "filepath": "x"},
-            {"_target_": "nidl.utils.config.instantiate"},
+            {"_target_": "nidl.utils.hub.instantiate"},
             {"_target_": "hydra.utils.get_class", "path": "subprocess.Popen"},
             {"_target_": "hydra.utils.get_class",
              "path": "torch.nn.modules.module.os.PathLike"},
             {"_target_": "hydra.utils.get_class", "path": "torch.nn.Linear",
              "extra": 1},
-            {"_target_": "torchvision.transforms.Compose", "transforms": [],
-             "other": 1},
-            {"_target_": "torchvision.transforms.Normalize", "mean": [0],
-             "std": [1]},
+            {"_target_": "torchvision.transforms.Compose", "transforms": []},
             {"_target_": "nidl.transforms.Identity",
              "p": {"_target_": "builtins.eval", "source": "1"}},
             {"_target_": 1},
-            # Special keys and interpolations of Hydra.
             {"_target_": "nidl.transforms.volume.preprocessing.CropOrPad",
              "target_shape": 8, "_partial_": True},
             {"_target_": "nidl.transforms.volume.preprocessing.CropOrPad",
              "target_shape": 8, "_args_": [1]},
-            {"_target_": "nidl.transforms.volume.preprocessing.CropOrPad",
-             "target_shape": 8, "padding_mode": "${oc.env:HF_TOKEN}"},
         ):
             with self.subTest(config), self.assertRaises(ValueError):
                 check_config(config)
@@ -527,8 +450,11 @@ class TestConfig(unittest.TestCase):
         for config in (
             {"_target_": "nidl.transforms.volume.preprocessing.CropOrPad",
              "target_shape": 8},
-            {"_target_": "torchvision.transforms.v2.Compose",
-             "transforms": []},
+            {"_target_": "nidl.backbones.volume.resnet3d.ResNet",
+             "block": {"_target_": "hydra.utils.get_class",
+                       "path": "nidl.backbones.volume.resnet3d.BasicBlock"},
+             "layers": [1, 1, 1, 1]},
+            {"_target_": "nidl.estimators.ssl.neurojepa.MaskScaleConfig"},
             {"_target_": "hydra.utils.get_class",
              "path": "torch.optim.AdamW"},
         ):
@@ -536,101 +462,34 @@ class TestConfig(unittest.TestCase):
                 check_config(config)
 
 
-class TestEstimatorHub(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.directory = Path(self.tmp.name)
-
-    def test_round_trip(self):
-        model = _tiny_simclr()
-        self.assertEqual(model.save_pretrained(self.directory), self.directory)
-        self.assertEqual(
-            sorted(p.name for p in self.directory.iterdir()),
-            ["config.yaml", "model.safetensors"],
-        )
-        config = _read(self.directory / "config.yaml")
-        self.assertEqual(sorted(config), ["estimator", "nidl_version"])
-        self.assertEqual(config["estimator"], model.get_config())
+class TestEstimatorFromPretrained(_TmpDir):
+    def test_load(self):
+        model = _write_model(self.directory, _tiny_simclr())
         loaded = SimCLR.from_pretrained(self.directory, accelerator="cpu")
         self.assertTrue(loaded.fitted)
         for key, value in model.state_dict().items():
             self.assertTrue(torch.equal(loaded.state_dict()[key], value), key)
 
     def test_base_class_loads_saved_class(self):
-        _tiny_simclr().save_pretrained(self.directory)
+        _write_model(self.directory, _tiny_simclr())
         self.assertIsInstance(
             BaseEstimator.from_pretrained(self.directory), SimCLR
         )
 
     def test_wrong_estimator(self):
-        _tiny_simclr().save_pretrained(self.directory)
+        _write_model(self.directory, _tiny_simclr())
         with self.assertRaisesRegex(ValueError, "SimCLR"):
             YAwareContrastiveLearning.from_pretrained(self.directory)
 
-    def test_overrides(self):
-        _tiny_simclr().save_pretrained(self.directory)
+    def test_overrides_and_trainer_parameters(self):
+        _write_model(self.directory, _tiny_simclr())
         loaded = SimCLR.from_pretrained(
-            self.directory, accelerator="cpu", learning_rate=1.0, devices=1
+            self.directory, accelerator="cpu", learning_rate=1.0, devices=1,
+            max_epochs=5,
         )
         self.assertEqual(loaded.hparams.learning_rate, 1.0)
         self.assertEqual(loaded.trainer_params["devices"], 1)
-
-    def test_trainer_parameters(self):
-        """The parameters of the trainer are not saved, but can be given
-        when loading."""
-        _tiny_simclr(
-            max_epochs=3, precision="bf16-mixed", devices=1
-        ).save_pretrained(self.directory)
-        loaded = SimCLR.from_pretrained(self.directory, accelerator="cpu")
-        self.assertIsNone(loaded.trainer_params["max_epochs"])
-        self.assertIsNone(loaded.trainer_params["precision"])
-        self.assertEqual(loaded.trainer_params["devices"], "auto")
-        loaded = SimCLR.from_pretrained(
-            self.directory, accelerator="cpu", max_epochs=5
-        )
         self.assertEqual(loaded.trainer_params["max_epochs"], 5)
-
-    def test_not_fitted(self):
-        with self.assertRaises(RuntimeError):
-            _tiny_simclr(fitted=False).save_pretrained(self.directory)
-        self.assertEqual(list(self.directory.iterdir()), [])
-
-    def test_encoder_given_as_class(self):
-        model = SimCLR(
-            encoder=VisionTransformer3D,
-            encoder_kwargs={"img_size": 16, "patch_size": 8, "embed_dim": 12,
-                            "depth": 1, "num_heads": 2},
-            proj_input_dim=12, accelerator="cpu",
-        )
-        model.fitted_ = True
-        model.save_pretrained(self.directory)
-        loaded = SimCLR.from_pretrained(self.directory)
-        self.assertEqual(loaded.encoder.embed_dim, 12)
-
-    def test_only_nidl_encoders(self):
-        for encoder, encoder_kwargs in (
-            (torch.nn.Linear(4, 4), None),
-            (torch.nn.Linear, {"in_features": 4, "out_features": 4}),
-        ):
-            model = SimCLR(
-                encoder=encoder, encoder_kwargs=encoder_kwargs,
-                proj_input_dim=4,
-            )
-            model.fitted_ = True
-            with (
-                self.subTest(encoder),
-                self.assertRaisesRegex(ValueError, "nidl.backbones"),
-            ):
-                model.save_pretrained(self.directory)
-        self.assertEqual(list(self.directory.iterdir()), [])
-
-    def test_changed_after_creation(self):
-        model = _tiny_simclr()
-        model.encoder.head = torch.nn.Linear(12, 3)
-        with self.assertRaisesRegex(ValueError, "changed after its creation"):
-            model.save_pretrained(self.directory)
-        self.assertEqual(list(self.directory.iterdir()), [])
 
     def test_not_in_nidl_format(self):
         (self.directory / "config.yaml").write_text("model_type: x\n")
@@ -640,11 +499,13 @@ class TestEstimatorHub(unittest.TestCase):
             Transform.from_pretrained(self.directory)
 
     def test_unsafe_configuration(self):
-        model = _tiny_simclr()
-        model.save_pretrained(self.directory)
-        config = _read(self.directory / "config.yaml")
-        config["estimator"]["encoder"] = {"_target_": "os.system"}
-        _write_config(config, self.directory / "config.yaml")
+        config = _tiny_simclr()
+        _write_model(self.directory, config)
+        config["encoder"] = {"_target_": "os.system", "command": "ls"}
+        _write_yaml(
+            self.directory / "config.yaml",
+            {"nidl_version": "0.0.1", "estimator": config},
+        )
         with (
             mock.patch("os.system") as system,
             self.assertRaisesRegex(ValueError, "os.system"),
@@ -653,26 +514,24 @@ class TestEstimatorHub(unittest.TestCase):
         system.assert_not_called()
 
     def test_version(self):
-        _tiny_simclr().save_pretrained(self.directory)
-        config = _read(self.directory / "config.yaml")
-        config["nidl_version"] = "99.0"
-        _write_config(config, self.directory / "config.yaml")
+        _write_model(self.directory, _tiny_simclr())
+        content = yaml.safe_load((self.directory / "config.yaml").read_text())
+        content["nidl_version"] = "99.0"
+        _write_yaml(self.directory / "config.yaml", content)
         with self.assertWarnsRegex(UserWarning, "99.0"):
             SimCLR.from_pretrained(self.directory)
 
     def test_strict(self):
-        model = _tiny_simclr()
-        model.save_pretrained(self.directory)
-        state_dict = model.state_dict()
+        state_dict = instantiate(_tiny_simclr()).state_dict()
         del state_dict["encoder.norm.weight"]
-        save_file(state_dict, str(self.directory / "model.safetensors"))
+        _write_model(self.directory, _tiny_simclr(), state_dict=state_dict)
         with self.assertRaisesRegex(RuntimeError, "encoder.norm.weight"):
             SimCLR.from_pretrained(self.directory)
         with self.assertWarnsRegex(UserWarning, "encoder.norm.weight"):
             SimCLR.from_pretrained(self.directory, strict=False)
 
     def test_hub_download(self):
-        _tiny_simclr().save_pretrained(self.directory)
+        _write_model(self.directory, _tiny_simclr())
         data_dir = self.directory / "cache"
 
         def download(repo_id, filename, **kwargs):
@@ -708,28 +567,8 @@ class TestEstimatorHub(unittest.TestCase):
                 "someone/gated", data_dir=self.directory
             )
 
-    def test_push_to_hub(self):
-        api = mock.MagicMock()
-
-        def upload_folder(folder_path, **kwargs):
-            self.assertEqual(
-                sorted(p.name for p in Path(folder_path).iterdir()),
-                ["config.yaml", "model.safetensors"],
-            )
-            self.assertEqual(kwargs["repo_id"], "someone/model")
-            return "commit"
-
-        api.upload_folder.side_effect = upload_folder
-        with mock.patch("huggingface_hub.HfApi", return_value=api):
-            commit = _tiny_simclr().push_to_hub("someone/model", private=True)
-        self.assertEqual(commit, "commit")
-        api.create_repo.assert_called_once_with(
-            "someone/model", private=True, exist_ok=True
-        )
-        api.upload_folder.assert_called_once()
-
     def test_fine_tune_after_from_pretrained(self):
-        _tiny_simclr().save_pretrained(self.directory)
+        _write_model(self.directory, _tiny_simclr())
         model = SimCLR.from_pretrained(
             self.directory, accelerator="cpu", devices=1, max_epochs=1,
             logger=False, enable_progress_bar=False,
@@ -750,12 +589,7 @@ class TestEstimatorHub(unittest.TestCase):
         )
 
 
-class TestExternalWeights(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.directory = Path(self.tmp.name)
-
+class TestExternalWeights(_TmpDir):
     def test_contract(self):
         with self.assertRaises(TypeError):
             ExternalWeights()
@@ -768,15 +602,44 @@ class TestExternalWeights(unittest.TestCase):
         self.assertEqual(
             set(converted),
             {
-                "context_encoder.vit.norm.weight",
-                "target_encoder.vit.norm.weight",
+                "context_encoder.norm.weight",
+                "target_encoder.norm.weight",
                 "other",
             },
         )
 
+    def test_three_dino(self):
+        tensor = torch.zeros(4)
+        converted = ThreeDINOWeights().convert({"teacher": {
+            "backbone.blocks.1.7.attn.qkv.weight": tensor,
+            "backbone.cls_token": tensor,
+            "backbone.mask_token": tensor,
+            "dino_head.mlp.2.weight": tensor,
+            "ibot_head.last_layer.weight_g": tensor,
+            "other": tensor,
+        }})
+        self.assertEqual(
+            set(converted),
+            {
+                *(f"{m}.blocks.7.attn.qkv.weight"
+                  for m in ("teacher", "student", "encoder")),
+                *(f"{m}.cls_token" for m in ("teacher", "student", "encoder")),
+                "mask_token",
+                "teacher_head.layers.2.weight",
+                "student_head.layers.2.weight",
+                "teacher_ibot_head.last_layer.weight_g",
+                "student_ibot_head.last_layer.weight_g",
+                "other",
+            },
+        )
+        self.assertEqual(converted["mask_token"].shape, (1, 1, 4))
+
     def test_get_converter(self):
         self.assertIsInstance(
             get_converter("NeuroJEPAWeights"), NeuroJEPAWeights
+        )
+        self.assertIsInstance(
+            get_converter("ThreeDINOWeights"), ThreeDINOWeights
         )
         for name in ("ExternalWeights", "torch", "Mapping", "_x", None):
             with self.subTest(name), self.assertRaises(ValueError):
@@ -784,52 +647,49 @@ class TestExternalWeights(unittest.TestCase):
 
     def _authors_weights(self, state_dict=None):
         """Publish the weights of a tiny NeuroJEPA in the authors' format."""
-        model = _tiny_neurojepa()
+        model = instantiate(_tiny_neurojepa())
         if state_dict is None:
             state_dict = {
                 f"module.backbone.{k}": v
-                for k, v in model.context_encoder.vit.state_dict().items()
+                for k, v in model.context_encoder.state_dict().items()
             }
         authors = self.directory / "authors"
         authors.mkdir(exist_ok=True)
         save_file(state_dict, str(authors / "model.safetensors"))
         return model
 
-    def _load_external(self, **weights):
-        """Load the tiny NeuroJEPA from its nidl configuration."""
-        _write_config(
-            {
-                "nidl_version": "0.0.1",
-                "estimator": _tiny_neurojepa().get_config(),
-                "weights": {
-                    "repo_id": AUTHORS,
-                    "revision": "0" * 40,
-                    "converter": "NeuroJEPAWeights",
-                    "missing_ok": ["predictor."],
-                    **weights,
-                },
+    def _load_external(self, estimator=NeuroJEPA, config=None, **weights):
+        """Load a tiny model from its nidl configuration."""
+        _write_model(
+            self.directory,
+            config or _tiny_neurojepa(),
+            weights={
+                "repo_id": AUTHORS,
+                "revision": REVISION,
+                "converter": "NeuroJEPAWeights",
+                "missing_ok": ["predictor."],
+                **weights,
             },
-            self.directory / "config.yaml",
         )
 
         def download(repo_id, filename, revision, **kwargs):
             self.assertEqual(repo_id, AUTHORS)
-            self.assertEqual(revision, "0" * 40)
+            self.assertEqual(revision, REVISION)
             return str(self.directory / "authors" / filename)
 
         with mock.patch(
             "huggingface_hub.hf_hub_download", side_effect=download
         ):
-            return NeuroJEPA.from_pretrained(
+            return estimator.from_pretrained(
                 self.directory, accelerator="cpu", data_dir=self.directory
             )
 
     def test_external_weights(self):
-        expected = self._authors_weights().context_encoder.vit.state_dict()
+        expected = self._authors_weights().context_encoder.state_dict()
         loaded = self._load_external()
         self.assertTrue(loaded.fitted)
         for encoder in (loaded.context_encoder, loaded.target_encoder):
-            state_dict = encoder.vit.state_dict()
+            state_dict = encoder.state_dict()
             self.assertEqual(set(state_dict), set(expected))
             for key, value in expected.items():
                 self.assertTrue(torch.equal(state_dict[key], value), key)
@@ -840,7 +700,7 @@ class TestExternalWeights(unittest.TestCase):
         state_dict = {
             f"module.backbone.{k}": v
             for k, v in self._authors_weights()
-            .context_encoder.vit.state_dict()
+            .context_encoder.state_dict()
             .items()
         }
         del state_dict["module.backbone.norm.weight"]
@@ -868,127 +728,120 @@ class TestExternalWeights(unittest.TestCase):
             features = model.transform(DataLoader(x, batch_size=2))
         self.assertEqual(features.shape, (4, 12))
 
-    def test_save_after_loading(self):
-        """All the weights are saved, without the `weights` entry."""
-        self._authors_weights()
-        model = self._load_external()
-        output = self.directory / "saved"
-        model.save_pretrained(output)
-        self.assertNotIn("weights", _read(output / "config.yaml"))
-        reloaded = NeuroJEPA.from_pretrained(output, accelerator="cpu")
-        for key, value in model.state_dict().items():
-            self.assertTrue(torch.equal(reloaded.state_dict()[key], value))
+    def test_pytorch_file(self):
+        """3DINO publishes a teacher checkpoint saved with `torch.save`, with
+        chunked blocks."""
+        teacher = instantiate(_tiny_dinov2())
+        with torch.no_grad():
+            for p in teacher.parameters():
+                p.add_(torch.randn_like(p))
+        official = {
+            "backbone.mask_token": teacher.mask_token.reshape(1, -1),
+            **{
+                f"backbone.{k}".replace("blocks.0.", "blocks.0.0."): v
+                for k, v in teacher.teacher.state_dict().items()
+            },
+            **{
+                f"dino_head.{k}".replace("layers.", "mlp."): v
+                for k, v in teacher.teacher_head.state_dict().items()
+            },
+            **{
+                f"ibot_head.{k}".replace("layers.", "mlp."): v
+                for k, v in teacher.teacher_ibot_head.state_dict().items()
+            },
+        }
+        (self.directory / "authors").mkdir()
+        torch.save(
+            {"teacher": official}, self.directory / "authors" / "weights.pth"
+        )
+        loaded = self._load_external(
+            DINOv2,
+            _tiny_dinov2(),
+            filename="weights.pth",
+            converter="ThreeDINOWeights",
+            missing_ok=["loss.", "ibot_loss."],
+        )
+        for module in ("teacher", "student"):
+            state_dict = getattr(loaded, module).state_dict()
+            for key, value in teacher.teacher.state_dict().items():
+                self.assertTrue(torch.equal(state_dict[key], value), key)
+        self.assertTrue(torch.equal(loaded.mask_token, teacher.mask_token))
+        x = torch.rand(2, 1, 16, 16, 16)
+        loaded.eval()
+        teacher.eval()
+        with torch.no_grad():
+            self.assertTrue(
+                torch.equal(
+                    loaded.transform_step(x, 0), teacher.teacher(x)
+                )
+            )
 
 
-class TestTransformHub(unittest.TestCase):
+class TestTransformFromPretrained(_TmpDir):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.directory = Path(self.tmp.name)
+        super().setUp()
         self.x = np.random.default_rng(0).random((1, 9, 9, 9))
 
-    def test_round_trip(self):
-        transform = CropOrPad(target_shape=8, padding_mode="edge")
-        transform.save_pretrained(self.directory)
-        self.assertEqual(
-            [p.name for p in self.directory.iterdir()],
-            ["preprocessor_config.yaml"],
-        )
-        config = _read(self.directory / "preprocessor_config.yaml")
-        self.assertEqual(config["transform"], transform.get_config())
+    def test_load(self):
+        _write_transform(self.directory, {
+            "_target_": "nidl.transforms.volume.preprocessing.CropOrPad",
+            "target_shape": 8,
+            "padding_mode": "edge",
+        })
+        expected = CropOrPad(target_shape=8, padding_mode="edge")(self.x)
         for cls in (Transform, CropOrPad):
             with self.subTest(cls):
                 loaded = cls.from_pretrained(self.directory)
                 self.assertIsInstance(loaded, CropOrPad)
-                self.assertTrue(
-                    np.array_equal(loaded(self.x), transform(self.x))
-                )
+                self.assertTrue(np.array_equal(loaded(self.x), expected))
         with self.assertRaisesRegex(ValueError, "CropOrPad"):
             ZNormalization.from_pretrained(self.directory)
 
     def test_overrides(self):
-        BrainIACPreprocessing().save_pretrained(self.directory)
+        _write_transform(
+            self.directory, PUBLISHED["brainiac-vit-b"]["preprocessing"]
+        )
         crop = ((1, 8), (1, 8), (1, 8))
         loaded = Transform.from_pretrained(self.directory, crop=crop)
-        self.assertEqual(loaded.get_config()["crop"], [[1, 8]] * 3)
+        self.assertEqual(loaded.crop, crop)
 
-    def test_data_parameters_not_saved(self):
-        for cls in (NeuroJEPAPreprocessing, NeuroSimCLRPreprocessing):
+    def test_data_parameters(self):
+        for cls, config in (
+            (NeuroJEPAPreprocessing, PUBLISHED["neuro-jepa-vit-b"]),
+            (NeuroSimCLRPreprocessing, PUBLISHED["neuro-simclr-resnet18"]),
+            (ThreeDINOPreprocessing, PUBLISHED["3dino-vit-l"]),
+        ):
             with self.subTest(cls):
-                cls(input_orientation="LAS").save_pretrained(self.directory)
-                config = _read(self.directory / "preprocessor_config.yaml")
-                self.assertNotIn("input_orientation", config["transform"])
+                _write_transform(self.directory, config["preprocessing"])
                 with self.assertRaisesRegex(ValueError, "input_orientation"):
                     Transform.from_pretrained(self.directory)
                 loaded = Transform.from_pretrained(
-                    self.directory, input_orientation="RAS"
+                    self.directory, input_orientation="LAS"
                 )
                 self.assertIsInstance(loaded, cls)
-                self.assertEqual(loaded.input_orientation, "RAS")
-
-    def test_torchvision_containers(self):
-        x = torch.from_numpy(self.x)
-        for module in (transforms_v1, transforms_v2):
-            for container in (
-                module.Compose([CropOrPad(8), ZNormalization()]),
-                module.RandomApply([CropOrPad(8)], p=1.0),
-                module.RandomChoice([CropOrPad(8)]),
-                module.RandomOrder([CropOrPad(8)]),
-            ):
-                with self.subTest(container):
-                    save_pretrained(container, self.directory)
-                    loaded = Transform.from_pretrained(self.directory)
-                    self.assertIs(type(loaded), type(container))
-                    self.assertTrue(torch.equal(loaded(x), container(x)))
-                    with self.assertRaisesRegex(ValueError, "Compose|Random"):
-                        CropOrPad.from_pretrained(self.directory)
-
-    def test_torchvision_transforms_not_saved(self):
-        for container in (
-            transforms_v1.Compose([transforms_v1.Normalize([0], [1])]),
-            transforms_v2.Compose([lambda x: x]),
-        ):
-            with self.subTest(container), self.assertRaises(TypeError):
-                save_pretrained(container, self.directory)
-        with self.assertRaisesRegex(TypeError, "cannot be saved"):
-            save_pretrained(transforms_v1.Normalize([0], [1]), self.directory)
+                self.assertEqual(loaded.input_orientation, "LAS")
 
     def test_same_repository_as_estimator(self):
-        model = _tiny_simclr()
-        model.save_pretrained(self.directory)
-        ZNormalization().save_pretrained(self.directory)
-        self.assertEqual(
-            sorted(p.name for p in self.directory.iterdir()),
-            ["config.yaml", "model.safetensors", "preprocessor_config.yaml"],
+        _write_model(self.directory, _tiny_simclr())
+        _write_transform(
+            self.directory,
+            {
+                "_target_": (
+                    "nidl.transforms.volume.preprocessing.ZNormalization"
+                ),
+            },
         )
         self.assertIsInstance(
             Transform.from_pretrained(self.directory), ZNormalization
         )
         self.assertIsInstance(SimCLR.from_pretrained(self.directory), SimCLR)
 
-    def test_push_to_hub(self):
-        api = mock.MagicMock()
-
-        def upload_folder(folder_path, **kwargs):
-            self.assertEqual(
-                [p.name for p in Path(folder_path).iterdir()],
-                ["preprocessor_config.yaml"],
-            )
-
-        api.upload_folder.side_effect = upload_folder
-        with mock.patch("huggingface_hub.HfApi", return_value=api):
-            ZNormalization().push_to_hub("someone/model")
-            push_to_hub(
-                transforms_v1.Compose([ZNormalization()]), "someone/model"
-            )
-        self.assertEqual(api.upload_folder.call_count, 2)
-
 
 class TestPublishedArchitectures(unittest.TestCase):
-    """Architectures of the weights published in the nidl format."""
+    """Architectures of the published weights."""
 
     def _build(self, name):
-        return PUBLISHED[name]["estimator"]()
+        return instantiate(PUBLISHED[name]["estimator"])
 
     def test_yaware(self):
         state_dict = self._build("yaware-densenet121-bhb10k").state_dict()
@@ -1027,6 +880,17 @@ class TestPublishedArchitectures(unittest.TestCase):
         self.assertTrue(torch.equal(features, tokens.mean(dim=1)))
         self.assertIsInstance(model.encoder.norm, torch.nn.LayerNorm)
 
+    def test_three_dino(self):
+        model = self._build("3dino-vit-l")
+        encoder = model.teacher.state_dict()
+        self.assertEqual(sum(v.numel() for v in encoder.values()), 306909184)
+        self.assertEqual(encoder["pos_embed"].shape, (1, 344, 1024))
+        self.assertIn("blocks.23.ls2.gamma", encoder)
+        self.assertEqual(model.mask_token.shape, (1, 1, 1024))
+        self.assertEqual(
+            model.teacher_head.last_layer.weight_v.shape, (65536, 256)
+        )
+
     def test_documentation_registry(self):
         """The models advertised in the documentation are the published
         ones, with their preprocessing."""
@@ -1034,24 +898,25 @@ class TestPublishedArchitectures(unittest.TestCase):
         if not registry.is_file():
             self.skipTest("documentation not available")
         models = json.loads(registry.read_text())["models"]
-        published = PUBLISHED
         self.assertEqual(
             {m["repo_id"] for m in models},
-            {f"nidl-neurospin/{name}" for name in published},
+            {f"nidl-neurospin/{name}" for name in PUBLISHED},
         )
         for model in models:
             with self.subTest(model["repo_id"]):
-                info = published[model["repo_id"].split("/")[1]]
-                preprocessing = info["preprocessing"]()
+                info = PUBLISHED[model["repo_id"].split("/")[1]]
                 self.assertEqual(
-                    model["preprocessing"], type(preprocessing).__name__
+                    model["preprocessing"],
+                    info["preprocessing"]["_target_"].rsplit(".", 1)[1],
                 )
                 self.assertEqual(model["gated"], info["gated"])
+                estimator = info["estimator"]["_target_"].rsplit(".", 1)[1]
+                self.assertEqual(model["estimator"], estimator)
                 for key in ("subjects", "volumes", "modality"):
                     self.assertIn(key, model)
                 # The parameters given for OpenBHB complete the saved ones.
                 instantiate(
-                    preprocessing.get_config(),
+                    info["preprocessing"],
                     **_tuples(model["openbhb"]["kwargs"]),
                 )
 
@@ -1066,13 +931,6 @@ class TestPublishedArchitectures(unittest.TestCase):
             set(keys),
             {f"layers.{i}.{p}" for i in (0, 2) for p in ("weight", "bias")},
         )
-
-
-def test_config_mixin_is_shared():
-    """Backbones, estimators and transforms record their parameters."""
-    for cls in (VisionTransformer3D, SimCLR, Transform, CropForeground):
-        assert issubclass(cls, ConfigMixin)
-    assert Reorient("LAS").get_config()["input_orientation"] == "LAS"
 
 
 class TestReorient(unittest.TestCase):

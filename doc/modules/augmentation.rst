@@ -102,6 +102,7 @@ published pretrained models, published with their weights and loaded with
     NeuroJEPAPreprocessing
     NeuroSimCLRPreprocessing
     BrainIACPreprocessing
+    ThreeDINOPreprocessing
 
 
 

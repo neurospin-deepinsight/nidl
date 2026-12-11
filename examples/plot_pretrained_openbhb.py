@@ -150,7 +150,7 @@ transform = Transform.from_pretrained(
     "nidl-neurospin/brainiac-vit-b",
     **model_configs["BrainIAC"]["preprocessing_kwargs"],
 )
-print(transform.get_config())
+print(type(transform).__name__, transform.crop)
 
 # %%
 # Feature extraction
@@ -392,5 +392,4 @@ plt.show()
 # frozen features already predict the brain age accurately with a simple ridge
 # regression.
 #
-# The same estimators can be fine-tuned with ``fit``, saved with
-# ``save_pretrained`` and shared with ``push_to_hub``.
+# The same estimators can also be fine-tuned with ``fit``.

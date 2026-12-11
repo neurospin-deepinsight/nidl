@@ -16,3 +16,4 @@ from the generic nidl transforms whenever these give the exact same output.
 from .brainiac import BrainIACPreprocessing
 from .neuro_simclr import NeuroSimCLRPreprocessing
 from .neurojepa import NeuroJEPAPreprocessing
+from .three_dino import ThreeDINOPreprocessing

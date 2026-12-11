@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
+from functools import partial
 from typing import Optional, Union
 
 import torch
@@ -241,6 +242,10 @@ class VisionTransformer3D(nn.Module):
         Maximum stochastic depth rate.
     norm_layer : callable, default=nn.LayerNorm
         Normalization layer constructor.
+    norm_eps : float or None, default=None
+        Epsilon of all the normalization layers, given as ``eps`` to
+        `norm_layer`. If None, the default of `norm_layer`. The official
+        DINOv2 and 3DINO weights use ``1e-6``.
     act_layer : callable, default=nn.GELU
         Activation layer constructor.
     init_values : float or None, default=None
@@ -284,6 +289,7 @@ class VisionTransformer3D(nn.Module):
         drop_path_rate: float = 0.0,
         embed_layer: Callable = PatchEmbed3D,
         norm_layer: Callable[..., nn.Module] = nn.LayerNorm,
+        norm_eps: Optional[float] = None,
         act_layer: Callable[..., nn.Module] = nn.GELU,
         block_fn: Callable[..., nn.Module] = Block,
         mlp_layer: Callable[..., nn.Module] = Mlp,
@@ -291,6 +297,8 @@ class VisionTransformer3D(nn.Module):
         init_values: Optional[float] = None,
     ) -> None:
         super().__init__()
+        if norm_eps is not None:
+            norm_layer = partial(norm_layer, eps=norm_eps)
 
         self.num_classes = int(num_classes)
         self.global_pool = global_pool

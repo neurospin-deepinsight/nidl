@@ -85,31 +85,16 @@ performance.
          pretrained model.
 
 
-Share your own model
---------------------
+Add a model
+-----------
 
-Any nidl estimator, and any nidl transform, can be saved in the same format
-with ``save_pretrained``, or published directly with ``push_to_hub``:
-
-.. code-block:: python
-
-    from nidl.backbones.volume import resnet18
-    from nidl.estimators.ssl import SimCLR
-    from nidl.transforms.volume.preprocessing import ZNormalization
-
-    model = SimCLR(encoder=resnet18(n_embedding=512), proj_input_dim=512)
-    model.fit(train_loader)
-    model.push_to_hub("my-org/my-model")
-    ZNormalization().push_to_hub("my-org/my-model")
-
-It can then be loaded by anyone with ``SimCLR.from_pretrained("my-org/my-model")``
-and ``Transform.from_pretrained("my-org/my-model")``. The estimator is saved
-with the parameters given to its constructor, its encoder included: only the
-backbones of ``nidl.backbones`` can be saved. A preprocessing made of
-several transforms can be a ``Compose`` of ``torchvision.transforms``,
-saved with :func:`nidl.utils.hub.push_to_hub`. See
-:class:`~nidl.estimators.BaseEstimator` and :class:`~nidl.utils.hub.HubMixin`
-for the details of the format.
+A pretrained model is a folder, or a Hugging Face repository, holding a
+``config.yaml`` file with the parameters given to the constructor of the
+estimator, a ``model.safetensors`` file with its weights and a
+``preprocessor_config.yaml`` file describing its preprocessing. See
+:class:`~nidl.estimators.BaseEstimator` and :mod:`nidl.utils.hub` for the
+details of the format. A local folder is loaded like a repository, with
+``SimCLR.from_pretrained("path/to/folder")``.
 
 For weights published elsewhere that cannot be redistributed, implement an
 :class:`~nidl.estimators.external.ExternalWeights` converter.

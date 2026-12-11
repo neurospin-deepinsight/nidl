@@ -22,7 +22,6 @@ from typing import Any, Optional, Union
 import numpy as np
 import torch
 
-from ..utils.config import is_torchvision_container
 from ..utils.hub import HubMixin
 
 TypeTransformInput = Union[np.ndarray, torch.Tensor]
@@ -87,48 +86,30 @@ class Transform(HubMixin, ABC):
 
     Notes
     -----
-    .. rubric:: Sharing transforms
+    .. rubric:: Pretrained preprocessing
 
-    A transform is saved, in a local folder or a Hugging Face repository,
-    with :meth:`~nidl.utils.hub.HubMixin.save_pretrained` or
-    :meth:`~nidl.utils.hub.HubMixin.push_to_hub`, as a
-    ``preprocessor_config.yaml`` file holding its configuration, i.e., the
-    parameters given to its constructor (see
-    :class:`~nidl.utils.config.ConfigMixin`). It should be in the same
-    repository as an estimator, as the preprocessing of its inputs.
+    The preprocessing expected by a pretrained estimator is described, in
+    the same local folder or Hugging Face repository, by a
+    ``preprocessor_config.yaml`` file holding the parameters given to the
+    constructor of the transform (see :mod:`nidl.utils.hub`).
 
     :meth:`Transform.from_pretrained
-    <nidl.utils.hub.HubMixin.from_pretrained>` returns the saved
-    transform, whatever its class. The parameters that depend on the data,
-    such as the orientation of the volumes, are not saved and must be given
-    to it.
-
-    A ``Compose``, ``RandomApply``, ``RandomChoice`` or ``RandomOrder`` of
-    `torchvision.transforms` (or `torchvision.transforms.v2`) of nidl
-    transforms is saved in the same way with
-    :func:`nidl.utils.hub.save_pretrained` or
-    :func:`nidl.utils.hub.push_to_hub`.
+    <nidl.utils.hub.HubMixin.from_pretrained>` returns this transform,
+    whatever its class. The parameters that depend on the data, such as the
+    orientation of the volumes, are not in the file and must be given to it.
 
     Examples
     --------
     >>> from nidl.transforms import Transform
-    >>> from nidl.transforms.volume.preprocessing import ZNormalization
-    >>> ZNormalization().save_pretrained("my_model")
-    PosixPath('my_model')
-    >>> transform = Transform.from_pretrained("my_model")
+    >>> transform = Transform.from_pretrained(
+    ...     "nidl-neurospin/yaware-densenet121-bhb10k"
+    ... )
     >>> type(transform).__name__
     'ZNormalization'
     """
 
     CONFIG_NAME = "preprocessor_config.yaml"
     CONFIG_KEY = "transform"
-
-    @classmethod
-    def _accepts(cls, target: type) -> bool:
-        # The generic method also builds the containers of torchvision.
-        return super()._accepts(target) or (
-            cls is Transform and is_torchvision_container(target)
-        )
 
     def __init__(self, p: Union[float, None] = None):
         self.p = self.parse_probability(p)

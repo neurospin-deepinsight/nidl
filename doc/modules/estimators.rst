@@ -170,9 +170,9 @@ Pretrained weights
 ------------------
 
 All estimators inherit from :class:`~nidl.utils.hub.HubMixin`: they can be
-saved, shared on the Hugging Face Hub and instantiated with published
-weights, as in `transformers <https://huggingface.co/docs/transformers>`_.
-The preprocessing of their inputs is shared in the same repository, and
+instantiated with published weights from the Hugging Face Hub, as in
+`transformers <https://huggingface.co/docs/transformers>`_. The
+preprocessing of their inputs is published in the same repository, and
 loaded with the same method of :class:`~nidl.transforms.transforms.Transform`:
 
 .. code-block:: python
@@ -186,10 +186,8 @@ loaded with the same method of :class:`~nidl.transforms.transforms.Transform`:
 A published estimator is a folder, or a Hub repository, holding its weights
 in ``model.safetensors`` and its configuration in ``config.yaml``: the
 parameters given to its constructor, its encoder included (see
-:class:`~nidl.utils.config.ConfigMixin`). Save your own estimators with
-:meth:`~nidl.utils.hub.HubMixin.save_pretrained` or
-:meth:`~nidl.utils.hub.HubMixin.push_to_hub`. Install the
-dependencies with ``pip install nidl[hub]``.
+:mod:`nidl.utils.hub`). Install the dependencies with
+``pip install nidl[hub]``.
 
 The available models, their expected inputs and licenses are listed in
 :ref:`pretrained_models`.
@@ -201,17 +199,13 @@ The available models, their expected inputs and licenses are listed in
    :template: class.rst
 
     hub.HubMixin
-    config.ConfigMixin
 
 .. autosummary::
    :toctree: generated/
    :template: function.rst
 
-    hub.save_pretrained
-    hub.push_to_hub
-    config.get_config
-    config.instantiate
-    config.check_config
+    hub.instantiate
+    hub.check_config
 
 .. currentmodule:: nidl.estimators
 
@@ -221,6 +215,7 @@ The available models, their expected inputs and licenses are listed in
 
     external.ExternalWeights
     external.NeuroJEPAWeights
+    external.ThreeDINOWeights
 
 
 Probing estimators
