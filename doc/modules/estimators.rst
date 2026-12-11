@@ -130,6 +130,7 @@ Embedding estimators
     YAwareContrastiveLearning
     BarlowTwins
     DINO
+    DINOv2
     IJEPA
     NeuroJEPA
 
