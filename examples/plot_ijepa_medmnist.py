@@ -320,9 +320,7 @@ y_test = y_test.cpu().numpy().reshape(-1)
 # assess sample efficiency.
 
 # %%
-estimator = LogisticRegression(
-    max_iter=1000, random_state=random_seed, n_jobs=1
-)
+estimator = LogisticRegression(max_iter=1000, random_state=random_seed)
 train_sizes = np.unique(
     np.logspace(
         np.log10(max(10, len(X_train) // 20)),

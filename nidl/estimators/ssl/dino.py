@@ -121,18 +121,27 @@ class DINO(TransformerMixin, BaseEstimator):
         {"warmup_epochs": 10, "warmup_start_lr": 1e-6, "min_lr": 0.0,
         "interval": "step"}
     centering : {"centering", "sinkhorn_knopp"}, default="centering"
-        Teacher centering: moving-average center or Sinkhorn-Knopp
-        (DINOv2 [2]_).
+        Normalization of the teacher outputs in the DINO loss: subtraction
+        of a moving-average center (as in DINO) or Sinkhorn-Knopp
+        normalization (as in DINOv2 [2]_). See :class:`~nidl.losses.DINOLoss`.
     final_weight_decay : float or None, default=None
-        If set, cosine schedule from `weight_decay` to this value
-        (DINOv2: 0.4).
+        Final weight decay, reached from `weight_decay` with a cosine
+        schedule over the training steps (DINOv2 uses 0.4). If None, the
+        weight decay is constant. Requires `weight_decay` > 0.
     layerwise_lr_decay : float, default=1.0
-        ViT layer-wise lr decay (DINOv2: 0.9): block i of L gets
-        ``decay**(L - i)``, the embeddings ``decay**(L + 1)``.
+        Layer-wise learning rate decay for a ViT encoder (DINOv2 uses 0.9):
+        for ``L`` blocks, block ``i`` (from 1 to ``L``) gets the learning
+        rate multiplied by ``layerwise_lr_decay ** (L + 1 - i)``, the
+        embeddings (patch, position, class and register tokens) by
+        ``layerwise_lr_decay ** (L + 1)``, and the final layers keep the base
+        learning rate. 1.0 means no decay.
     patch_embed_lr_mult : float, default=1.0
-        Patch embedding lr multiplier (DINOv2: 0.2).
+        Additional learning rate multiplier of the patch embedding (DINOv2
+        uses 0.2).
     clip_grad_heads : bool, default=False
-        Also clip each head separately with `clip_grad` (as DINOv2).
+        Whether the gradients of the student backbone and head are clipped
+        separately with `clip_grad` (as DINOv2). Otherwise, only the backbone
+        is clipped.
     **kwargs : dict, optional
         Extra named arguments for the BaseEstimator class (given to
         PL Trainer), such as `max_epochs`, `max_steps`, `num_sanity_val_steps`,

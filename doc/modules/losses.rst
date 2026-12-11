@@ -35,6 +35,8 @@ Losses used by the self-supervised learning embedding estimators (see
     YAwareInfoNCE
     BarlowTwinsLoss
     DINOLoss
+    IBOTPatchLoss
+    KoLeoLoss
     CoMMLoss
 
 

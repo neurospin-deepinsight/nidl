@@ -33,7 +33,14 @@ class DINOLoss(Module):
     center_momentum: float, default=0.9
         Momentum term for the center calculation.
     centering: {"centering", "sinkhorn_knopp"}, default="centering"
-        Moving-average center or Sinkhorn-Knopp (no center), as in DINOv2.
+        Normalization of the teacher outputs before the softmax:
+
+        - "centering": subtraction of a center, a moving average (with
+          momentum `center_momentum`) of the teacher outputs over batches,
+          as in DINO;
+        - "sinkhorn_knopp": Sinkhorn-Knopp normalization of the teacher
+          outputs, so that the prototypes are equally used in the batch, as
+          in DINOv2 [2]_. No center is used.
 
     Examples
     --------
@@ -106,14 +113,14 @@ class DINOLoss(Module):
             Features from the student model. The first tensors represent
             global views of the batch (same order as teacher) and the last
             ones represent local views.
-        epoch: int or None
+        epoch: int or None, default=None
             The current epoch used to set the teacher temperature.
-            If None, the default `teacher_temp` is used.
+            If None, the final `teacher_temp` is used.
 
         Returns
         -------
         loss: torch.Tensor
-            The average cross-entropy loss.
+            The average cross-entropy loss (scalar).
         """
 
         # Calculate cross-entropy loss.
@@ -141,8 +148,21 @@ class DINOLoss(Module):
         return loss
 
     def _teacher_probs(self, teacher_out: Tensor, epoch: int | None) -> Tensor:
-        """Centered and sharpened teacher probabilities, same shape as
-        `teacher_out`."""
+        """Compute the normalized (centered or Sinkhorn-Knopp) and sharpened
+        teacher probabilities.
+
+        Parameters
+        ----------
+        teacher_out: torch.Tensor of shape (..., n_features)
+            Features from the teacher model.
+        epoch: int or None
+            The current epoch used to set the teacher temperature.
+
+        Returns
+        -------
+        probs: torch.Tensor, same shape as `teacher_out`
+            Teacher probabilities over the last dimension.
+        """
         temp = self._teacher_temp(epoch)
         if self.centering == "sinkhorn_knopp":
             shape = teacher_out.shape
@@ -152,7 +172,9 @@ class DINOLoss(Module):
         return func.softmax((teacher_out - center) / temp, dim=-1)
 
     def _teacher_temp(self, epoch: int | None) -> Tensor:
-        """Teacher temperature at `epoch` (warmup, then constant)."""
+        """Get the teacher temperature at `epoch`: linear warmup from
+        `warmup_teacher_temp` to `teacher_temp` during
+        `warmup_teacher_temp_epochs` epochs, then constant."""
         if epoch is not None and epoch < self.warmup_teacher_temp_epochs:
             return self.teacher_temp_schedule[epoch]
         return torch.tensor(self.teacher_temp)
@@ -160,6 +182,8 @@ class DINOLoss(Module):
     @torch.no_grad()
     def update_center(self, teacher_out: Tensor) -> None:
         """Moving average update of the center used for the teacher output.
+
+        Nothing is done if `centering` is "sinkhorn_knopp".
 
         Parameters
         ----------
@@ -185,9 +209,28 @@ class DINOLoss(Module):
 
 @torch.no_grad()
 def sinkhorn_knopp(logits: Tensor, temp: Tensor, n_iter: int = 3) -> Tensor:
-    """Sinkhorn-Knopp teacher probabilities (n_samples, n_prototypes), as in
-    DINOv2: rows sum to 1, prototypes get equal shares of the (global)
-    batch."""
+    """Sinkhorn-Knopp normalization of the teacher outputs, as in DINOv2.
+
+    The teacher logits are turned into probabilities over the prototypes
+    such that each sample has a total probability of 1 and each prototype is
+    equally used across the batch. With distributed training, the
+    normalization is done over the global batch (all processes). Computations
+    are done in float32.
+
+    Parameters
+    ----------
+    logits: torch.Tensor of shape (n_samples, n_prototypes)
+        Teacher outputs (logits).
+    temp: torch.Tensor
+        Teacher temperature (scalar).
+    n_iter: int, default=3
+        Number of Sinkhorn-Knopp iterations.
+
+    Returns
+    -------
+    probs: torch.Tensor of shape (n_samples, n_prototypes)
+        Teacher probabilities (each row sums to 1).
+    """
     distributed = dist.is_available() and dist.is_initialized()
     logits = logits.float()
     # Same shift on all processes: avoids overflow, no effect on the result
