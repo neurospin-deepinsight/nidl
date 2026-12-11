@@ -243,6 +243,8 @@ class VisionTransformer3D(nn.Module):
         Normalization layer constructor.
     act_layer : callable, default=nn.GELU
         Activation layer constructor.
+    init_values : float or None, default=None
+        LayerScale initial value. If ``None``, no LayerScale.
 
     Notes
     -----
@@ -286,6 +288,7 @@ class VisionTransformer3D(nn.Module):
         block_fn: Callable[..., nn.Module] = Block,
         mlp_layer: Callable[..., nn.Module] = Mlp,
         attn_layer=Attention,
+        init_values: Optional[float] = None,
     ) -> None:
         super().__init__()
 
@@ -349,6 +352,9 @@ class VisionTransformer3D(nn.Module):
         self.norm_pre = norm_layer(embed_dim) if pre_norm else nn.Identity()
 
         dpr = torch.linspace(0, drop_path_rate, depth).tolist()
+        block_kwargs = (
+            {} if init_values is None else {"init_values": init_values}
+        )
         self.blocks = nn.Sequential(
             *[
                 block_fn(
@@ -368,6 +374,7 @@ class VisionTransformer3D(nn.Module):
                     mlp_layer=mlp_layer,
                     attn_layer=attn_layer,
                     depth=i,
+                    **block_kwargs,
                 )
                 for i in range(depth)
             ]

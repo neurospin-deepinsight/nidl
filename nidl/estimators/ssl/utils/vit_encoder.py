@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from typing import Optional, Union
 
 import torch
+from timm.layers import DropPath
 from torch import nn
 
 Masks = Union[torch.Tensor, Sequence[torch.Tensor]]
@@ -76,16 +77,42 @@ def apply_masks(
     return torch.cat(all_x, dim=0)
 
 
+def set_uniform_drop_path(encoder: nn.Module) -> None:
+    """
+    Use the maximum drop path rate in every block (as DINOv2), in place.
+
+    Parameters
+    ----------
+    encoder : nn.Module
+        Timm-like Vision Transformer.
+    """
+    paths = [
+        (blk, name, getattr(module, "drop_prob", 0.0))
+        for blk in encoder.blocks
+        for name, module in blk.named_children()
+        if name.startswith("drop_path")
+    ]
+    rate = max((prob for _, _, prob in paths), default=0.0)
+    for blk, name, _ in paths:
+        setattr(blk, name, DropPath(rate))
+
+
 def forward_vit_encoder(
-    encoder: nn.Module, x: torch.Tensor, masks: Optional[Masks] = None
+    encoder: nn.Module,
+    x: torch.Tensor,
+    masks: Optional[Masks] = None,
+    mask_token: Optional[torch.Tensor] = None,
+    keep_prefix: bool = False,
 ) -> torch.Tensor:
     """
     Encode an input into patch tokens with a timm-like Vision Transformer,
     optionally keeping only some of the patches.
 
     The masks are applied after the positional embedding, so that the
-    Transformer blocks only process the patches to keep. The class and
-    register tokens, if any, are removed from the output.
+    Transformer blocks only process the patches to keep. With a `mask_token`,
+    masked patches are instead replaced by this token, before the positional
+    embedding (as iBOT and DINOv2). The class and register tokens, if any,
+    are removed from the output, unless `keep_prefix` is set.
 
     Encoders with rotary position embeddings (RoPE) are supported with the
     convention of timm's ``Eva`` model: if ``encoder.rope`` exists,
@@ -107,14 +134,20 @@ def forward_vit_encoder(
         (3d volumes).
     masks : torch.Tensor or sequence of torch.Tensor or None, default=None
         Indices of the patches to keep, of shape ``(M, B, K)`` (or a
-        sequence of ``M`` tensors of shape ``(B, K)``). If ``None``, all the
-        patches are encoded.
+        sequence of ``M`` tensors of shape ``(B, K)``). With a `mask_token`,
+        boolean tensor of shape ``(B, N)``, True for the patches to replace.
+        If ``None``, all the patches are encoded.
+    mask_token : torch.Tensor or None, default=None
+        Token replacing the masked patches, of shape ``(1, 1, E)``.
+    keep_prefix : bool, default=False
+        Keep the class and register tokens in the output.
 
     Returns
     -------
     torch.Tensor
         Encoded patch tokens, of shape ``(B * M, K, E)`` if ``masks`` is
-        given and ``(B, N, E)`` otherwise, with ``N`` the number of patches.
+        given without `mask_token` and ``(B, N, E)`` otherwise, with ``N``
+        the number of patches (plus the prefix tokens if `keep_prefix`).
     """
     n_prefix = num_prefix_tokens(encoder)
     rope_module = getattr(encoder, "rope", None)
@@ -125,6 +158,11 @@ def forward_vit_encoder(
         rope = rope_module.get_embed(grid, device=x.device)  # (N, 3)
 
     x = encoder.patch_embed(x)
+    if masks is not None and mask_token is not None:
+        x = torch.where(
+            masks.view(*x.shape[:-1], 1), mask_token.to(x.dtype), x
+        )
+        masks = None  # every patch is encoded
     x = encoder._pos_embed(x)  # eventually appends CLS/REG tokens
     if masks is not None:
         x = apply_masks(x, masks, num_prefix_tokens=n_prefix)
@@ -138,4 +176,4 @@ def forward_vit_encoder(
     for blk in encoder.blocks:
         x = blk(x) if rope is None else blk(x, rope=rope)
     x = encoder.norm(x)
-    return x[:, n_prefix:, :]
+    return x if keep_prefix else x[:, n_prefix:, :]

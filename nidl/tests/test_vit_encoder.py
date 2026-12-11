@@ -15,25 +15,27 @@ from nidl.estimators.ssl.utils.vit_encoder import (
     apply_masks,
     forward_vit_encoder,
     num_prefix_tokens,
+    set_uniform_drop_path,
 )
 
 
 def _vit(**kwargs):
     """ Tiny 3D ViT with a class token, 2x2x2 patches of 4^3.
     """
+    params = {"depth": 1, **kwargs}
     return VisionTransformer3D(
-        img_size=8, patch_size=4, embed_dim=12, depth=1, num_heads=2,
-        **kwargs
+        img_size=8, patch_size=4, embed_dim=12, num_heads=2, **params
     ).eval()
 
 
 def _moe_vit(**kwargs):
     """ Tiny 3D ViT with RoPE and MoE layers, 2x2x2 patches of 4^3.
     """
+    params = {"depth": 2, **kwargs}
     return VisionTransformer3DMoE(
-        img_size=(8, 8, 8), patch_size=(4, 4, 4), embed_dim=12, depth=2,
+        img_size=(8, 8, 8), patch_size=(4, 4, 4), embed_dim=12,
         num_heads=2, n_shared_experts=1, n_routed_experts=2,
-        n_activated_experts=1, moe_inter_dim=4, **kwargs
+        n_activated_experts=1, moe_inter_dim=4, **params
     ).eval()
 
 
@@ -76,6 +78,42 @@ class TestViTEncoder(unittest.TestCase):
             expected = vit.forward_features(self.x)[:, 1:]
 
         self.assertTrue(torch.allclose(out, expected, atol=1e-6))
+
+    def test_mask_token(self):
+        """ Masked patches are replaced by the mask token: their input has
+        no effect on the output. Without masked patch, nothing changes.
+        """
+        vit = _vit()
+        token = torch.ones(1, 1, 12)
+        masks = torch.zeros(2, self.n_patches, dtype=torch.bool)
+
+        def forward(x):
+            with torch.no_grad():
+                return forward_vit_encoder(
+                    vit, x, masks, token, keep_prefix=True
+                )
+
+        ref = vit.forward_features(self.x)
+        self.assertTrue(torch.equal(forward(self.x), ref))
+        masks[:, 0] = True  # first patch
+        x = self.x.clone()
+        x[..., :4, :4, :4] += 1
+        out = forward(self.x)
+        self.assertFalse(torch.allclose(out, ref))
+        self.assertTrue(torch.equal(out, forward(x)))
+
+    def test_set_uniform_drop_path(self):
+        """ Every block gets the maximum rate.
+        """
+        for vit in (_vit(depth=3, drop_path_rate=0.3),
+                    _moe_vit(depth=3, drop_path_rate=0.3)):
+            set_uniform_drop_path(vit)
+            rates = [m.drop_prob for blk in vit.blocks
+                     for name, m in blk.named_children()
+                     if name.startswith("drop_path")]
+            self.assertGreaterEqual(len(rates), 3)
+            for rate in rates:
+                self.assertAlmostEqual(rate, 0.3, places=6)
 
     def test_should_match_forward_features_with_rope(self):
         """ Without masks, the output of a RoPE encoder is the output of its
