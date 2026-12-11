@@ -13,15 +13,30 @@ from torch.nn import Module
 
 
 class KoLeoLoss(Module):
-    """KoLeo regularizer [1]_, as in DINOv2 [2]_.
+    r"""KoLeo regularizer [1]_, as in DINOv2 [2]_.
 
-    ``-mean(log(d_i))``, with ``d_i`` the distance from the L2-normalized
-    feature ``i`` to its nearest neighbor in the batch.
+    Differential entropy estimator based on the Kozachenko-Leonenko
+    nearest-neighbor distances. Minimizing it spreads the features
+    uniformly in the batch:
+
+    .. math::
+        \mathcal{L}_{KoLeo} = - \frac{1}{n} \sum_{i=1}^{n}
+        \log \left( \min_{j \neq i} \| z_i - z_j \|_2 \right)
+
+    where :math:`z_1, \dots, z_n` are the L2-normalized features of the
+    batch.
 
     Parameters
     ----------
     eps: float, default=1e-8
-        Numerical stability constant.
+        Numerical stability constant (in the L2-normalization, the distance
+        and the logarithm).
+
+    Examples
+    --------
+    >>> loss_fn = KoLeoLoss()
+    >>> z = torch.randn(32, 128)
+    >>> loss = loss_fn(z)
 
     References
     ----------
@@ -41,12 +56,13 @@ class KoLeoLoss(Module):
         Parameters
         ----------
         x: torch.Tensor of shape (batch_size, n_features)
-            Features.
+            Features (not necessarily normalized), with ``batch_size >= 2``.
+            They are L2-normalized in float32.
 
         Returns
         -------
         loss: torch.Tensor
-            The loss.
+            The KoLeo loss (scalar).
         """
         x = func.normalize(x.float(), dim=-1, eps=self.eps)
         with torch.no_grad():

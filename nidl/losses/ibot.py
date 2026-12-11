@@ -15,10 +15,49 @@ from .dino import DINOLoss
 
 
 class IBOTPatchLoss(DINOLoss):
-    """iBOT masked-patch loss [1]_, as in DINOv2 [2]_.
+    r"""iBOT masked-patch loss [1]_, as in DINOv2 [2]_.
 
-    DINO cross-entropy at the masked patches, averaged per image, then over
-    images. Parameters: see :class:`DINOLoss`.
+    Some patches of the student input are masked, and the student must
+    predict the teacher output (computed on the unmasked input) at these
+    patches. The loss is the cross-entropy between the teacher and student
+    probabilities at the masked patches, averaged over the masked patches of
+    each image, then over the images:
+
+    .. math::
+        \mathcal{L}_{iBOT} = - \frac{1}{B} \sum_{b=1}^{B}
+        \frac{1}{|M_b|} \sum_{i \in M_b}
+        \sum_{k} p^t_{b,i,k} \log p^s_{b,i,k}
+
+    where :math:`B` is the number of images, :math:`M_b` the set of masked
+    patches of image :math:`b` (images without masked patch do not
+    contribute to the sum), and :math:`p^t` and :math:`p^s` the teacher and
+    student probabilities, computed as in :class:`DINOLoss` (teacher
+    temperature warmup, centering or Sinkhorn-Knopp normalization).
+
+    Parameters
+    ----------
+    output_dim: int, default=4096
+        Dimension of the model output (number of prototypes).
+    warmup_teacher_temp: float, default=0.04
+        Initial temperature for the teacher network.
+    teacher_temp: float, default=0.07
+        Final temperature for the teacher network.
+    warmup_teacher_temp_epochs: int, default=30
+        Number of epochs for the warmup phase of the teacher temperature.
+    student_temp: float, default=0.1
+        Temperature for the student network.
+    center_momentum: float, default=0.9
+        Momentum term for the center calculation.
+    centering: {"centering", "sinkhorn_knopp"}, default="centering"
+        Normalization of the teacher outputs (see :class:`DINOLoss`).
+
+    Examples
+    --------
+    >>> loss_fn = IBOTPatchLoss(128, centering="sinkhorn_knopp")
+    >>> # masks: (n_images, n_patches), True for the masked patches
+    >>> teacher_out = teacher_head(teacher(images)[masks])
+    >>> student_out = student_head(student(images, masks)[masks])
+    >>> loss = loss_fn(teacher_out, student_out, masks)
 
     References
     ----------
@@ -35,23 +74,26 @@ class IBOTPatchLoss(DINOLoss):
         masks: Tensor,
         epoch: int | None = None,
     ) -> Tensor:
-        """Compute the loss and update the center.
+        """Compute the loss and update the center (if `centering` is
+        "centering").
 
         Parameters
         ----------
         teacher_out: torch.Tensor of shape (n_masked, n_features)
-            Teacher outputs at the masked patches.
+            Teacher outputs at the masked patches, with ``n_masked =
+            masks.sum()``, in the order given by ``tokens[masks]``.
         student_out: torch.Tensor of shape (n_masked, n_features)
-            Student outputs at the masked patches.
+            Student outputs at the masked patches, in the same order.
         masks: torch.Tensor of shape (n_images, n_patches)
-            Boolean masks (True = masked).
-        epoch: int or None
-            Current epoch, for the teacher temperature.
+            Boolean masks (True = masked patch).
+        epoch: int or None, default=None
+            The current epoch used to set the teacher temperature.
+            If None, the final `teacher_temp` is used.
 
         Returns
         -------
         loss: torch.Tensor
-            The loss.
+            The iBOT loss (scalar). Zero if there is no masked patch.
         """
         if teacher_out.numel() == 0:  # no masked patch
             return student_out.sum() * 0.0
