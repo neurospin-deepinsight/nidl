@@ -324,7 +324,7 @@ def eval_model_cifar10(model, train_xy_loader, test_xy_loader):
     X_test, y_test = X_test.cpu().numpy(), y_test.cpu().numpy()
 
     # We define the linear probe
-    estimator = LogisticRegression(max_iter=500, random_state=seed, n_jobs=1)
+    estimator = LogisticRegression(max_iter=500, random_state=seed)
     # We fit the linear probe on the training set
     estimator.fit(X_train, y_train)
     # We predict the targets on the test set and compute accuracy

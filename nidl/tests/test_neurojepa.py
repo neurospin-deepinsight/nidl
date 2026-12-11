@@ -13,24 +13,31 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
+from nidl.backbones.volume import (
+    VisionTransformer3D,
+    VisionTransformer3DMoE,
+)
 from nidl.backbones.volume.vit3d_moe import (
     Block,
     MoE,
-    MoEParams,
-    VisionTransformer3DMoE,
+    RoPEAttention,
+    RotaryEmbedding3D,
     moe_bias_update,
 )
+
 from nidl.estimators.ssl.neurojepa import (
     DEFAULT_MULTISCALE_MASK_CONFIG,
     MaskScaleConfig,
     MultiScaleMaskCollator,
     NeuroJEPA,
-    NeuroJEPAEncoderWrapper,
     VisionTransformerPredictor3D,
+    _LegacyRotaryEmbedding3D,
     _MaskGenerator,
+    _legacy_rotate_queries_or_keys,
     compute_foreground_patches,
     foreground_aware_jepa_loss,
 )
+from nidl.estimators.ssl.utils.vit_encoder import forward_vit_encoder
 from nidl.utils import print_multicolor
 
 # Small grid used throughout: 2x2x2 = 8 patches, non-cubic volume checked
@@ -41,19 +48,9 @@ NUM_PATCHES = 8
 VOLUME_SHAPE = tuple(g * p for g, p in zip(GRID_SHAPE, PATCH_SIZE))
 
 
-def _tiny_vit(use_moe: bool = False) -> VisionTransformer3DMoE:
+def _tiny_vit() -> VisionTransformer3DMoE:
     """A minimal VisionTransformer3DMoE satisfying NeuroJEPA's encoder
     interface, small enough to run instantly on CPU."""
-    moe_params = None
-    if use_moe:
-        moe_params = MoEParams(
-            dim=12,
-            n_shared_experts=1,
-            n_routed_experts=2,
-            n_activated_experts=1,
-            moe_inter_dim=4,
-            moe_layer_indices=(0,),
-        )
     return VisionTransformer3DMoE(
         img_size=VOLUME_SHAPE,
         patch_size=PATCH_SIZE,
@@ -61,8 +58,11 @@ def _tiny_vit(use_moe: bool = False) -> VisionTransformer3DMoE:
         embed_dim=12,
         depth=1,
         num_heads=2,
-        use_moe=use_moe,
-        moe_params=moe_params,
+        moe_layer_indices=(0,),
+        n_shared_experts=1,
+        n_routed_experts=2,
+        n_activated_experts=1,
+        moe_inter_dim=4,
     )
 
 
@@ -269,34 +269,6 @@ class TestNeuroJEPAComponents(unittest.TestCase):
         )
         self.assertGreater(loss_fg.item(), loss_bg.item())
 
-    def test_encoder_wrapper_rejects_invalid_encoder(self):
-        with self.assertRaises(TypeError):
-            NeuroJEPAEncoderWrapper(nn.Linear(4, 4))
-
-    def test_encoder_wrapper_rejects_non_callable_forward(self):
-        class FakeEncoder:
-            embed_dim = 4
-            patch_size = (1, 1, 1)
-            grid_shape = (1, 1, 1)
-            blocks = nn.ModuleList()
-            forward = None  # has all required attrs, but isn't callable
-
-        with self.assertRaises(TypeError):
-            NeuroJEPAEncoderWrapper(FakeEncoder())
-
-    def test_encoder_wrapper_exposes_interface(self):
-        encoder = _tiny_vit()
-        wrapper = NeuroJEPAEncoderWrapper(encoder)
-        self.assertEqual(wrapper.embed_dim, encoder.embed_dim)
-        self.assertEqual(wrapper.patch_size, encoder.patch_size)
-        self.assertEqual(wrapper.grid_shape, encoder.grid_shape)
-        self.assertIs(wrapper.blocks, encoder.blocks)
-
-        x = torch.rand(2, 1, *VOLUME_SHAPE)
-        tokens, moe_scores = wrapper(x)
-        self.assertEqual(tokens.shape, (2, NUM_PATCHES, encoder.embed_dim))
-        self.assertEqual(moe_scores, [])
-
     def test_predictor_output_shape(self):
         embed_dim, pred_dim = 12, 8
         predictor = VisionTransformerPredictor3D(
@@ -311,27 +283,23 @@ class TestNeuroJEPAComponents(unittest.TestCase):
         self.assertEqual(out.shape, (batch_size, k_pred, embed_dim))
 
     def test_moe_bias_update_no_moe_layers_is_noop(self):
-        block = Block(dim=4, num_heads=2, use_moe=False, grid_size=2)
+        block = Block(dim=4, num_heads=2, use_moe=False)
         model = nn.Module()
         model.blocks = nn.ModuleList([block])
         min_vio, max_vio = moe_bias_update(model, update_rate=1e-3)
         self.assertEqual((min_vio, max_vio), (1.0, 1.0))
 
     def test_moe_bias_update_changes_router_bias(self):
-        moe_params = MoEParams(
-            dim=4, n_shared_experts=1, n_routed_experts=2,
-            n_activated_experts=1, moe_inter_dim=4, moe_layer_indices=(0,),
-        )
         block = Block(
-            dim=4, num_heads=2, use_moe=True, moe_params=moe_params,
-            grid_size=2,
+            dim=4, num_heads=2, use_moe=True, n_shared_experts=1,
+            n_routed_experts=2, n_activated_experts=1, moe_inter_dim=4,
         )
         moe = block.mlp
         self.assertIsInstance(moe, MoE)
         self.assertTrue(torch.equal(moe.gate.bias, torch.zeros(2)))
 
         x = torch.rand(3, 5, 4)  # populate moe.counts via a real forward
-        block(x, D_patches=1, H_patches=1, W_patches=5)
+        block(x, rope=RotaryEmbedding3D().get_embed((1, 1, 5)))
 
         model = nn.Module()
         model.blocks = nn.ModuleList([block])
@@ -359,15 +327,14 @@ class TestNeuroJEPA(unittest.TestCase):
             MaskScaleConfig(num_blocks=2, total_mask_ratio=0.5),
         )
 
-    def _make_model(self, use_moe=False, **kwargs):
+    def _make_model(self, **kwargs):
         params = dict(
-            encoder=_tiny_vit(use_moe=use_moe),
+            encoder=_tiny_vit(),
             mask_scale_configs=self.mask_scale_configs,
             foreground_aware=True,
             predictor_embed_dim=8,
             predictor_depth=1,
             predictor_num_heads=2,
-            use_moe=use_moe,
             learning_rate=5e-4,
             lr_scheduler="none",
             max_epochs=1,
@@ -380,8 +347,8 @@ class TestNeuroJEPA(unittest.TestCase):
     def test_init_attributes(self):
         print(f"[{print_multicolor('NeuroJEPA', display=False)}]...")
         model = self._make_model(ema_start=0.9, ema_end=1.0)
-        self.assertIsInstance(model.context_encoder, NeuroJEPAEncoderWrapper)
-        self.assertIsInstance(model.target_encoder, NeuroJEPAEncoderWrapper)
+        self.assertIsInstance(model.context_encoder, VisionTransformer3DMoE)
+        self.assertIsInstance(model.target_encoder, VisionTransformer3DMoE)
         self.assertIsInstance(model.predictor, VisionTransformerPredictor3D)
         self.assertIsInstance(model.masker, MultiScaleMaskCollator)
         self.assertEqual(model.momentum_updater.base_lambda, 0.9)
@@ -394,6 +361,44 @@ class TestNeuroJEPA(unittest.TestCase):
             self.assertTrue(torch.equal(pc.data, pt.data))
             self.assertFalse(pt.requires_grad)
             self.assertTrue(pc.requires_grad)
+
+    def test_should_raise_when_encoder_misses_required_attributes(self):
+        """ An encoder without the members NeuroJEPA uses is rejected.
+        """
+        encoder = nn.Linear(4, 4)
+
+        with self.assertRaises(TypeError):
+            self._make_model(encoder=encoder)
+
+    def test_should_keep_patch_positions_when_masking(self):
+        """ Kept patches keep their grid positions: a mask listing every
+        patch in reverse order gives the unmasked tokens in reverse order.
+        """
+        model = self._make_model()
+        batch = self.fake_data[:2]
+        order = torch.arange(NUM_PATCHES).flip(0)
+        masks = [order.expand(2, NUM_PATCHES)]
+
+        with torch.no_grad():
+            masked = forward_vit_encoder(model.context_encoder, batch, masks)
+            unmasked = forward_vit_encoder(model.context_encoder, batch)
+
+        self.assertTrue(torch.allclose(masked, unmasked[:, order], atol=1e-6))
+
+    def test_should_train_with_a_vit_without_moe(self):
+        """ NeuroJEPA also trains a timm-like 3D ViT without MoE layer and
+        with a class token, which is removed from the features.
+        """
+        encoder = VisionTransformer3D(
+            img_size=VOLUME_SHAPE, patch_size=PATCH_SIZE, embed_dim=12,
+            depth=1, num_heads=2,
+        )
+        model = self._make_model(encoder=encoder)
+
+        model.fit(self.loader)
+        z = model.transform(self.loader)
+
+        self.assertEqual(z.shape, (self.n_volumes, 12))
 
     def test_fit_transform_shape(self):
         """Simple fit/transform check, mirroring
@@ -431,7 +436,7 @@ class TestNeuroJEPA(unittest.TestCase):
         self.assertFalse(h[0].requires_grad)
 
         with torch.no_grad():
-            tokens, _ = model.target_encoder(batch, masks=None)
+            tokens = model.target_encoder.forward_features(batch)
             expected = torch.nn.functional.layer_norm(
                 tokens, (tokens.size(-1),)
             )
@@ -511,11 +516,143 @@ class TestNeuroJEPA(unittest.TestCase):
             any((a - b).abs().sum() > 0 for a, b in zip(after, before))
         )
 
-    def test_use_moe_logs_finite_violations(self):
+    def test_should_update_router_bias_during_training(self):
+        """ The MoE router bias is updated during training, with no flag to
+        set: NeuroJEPA expects a MoE encoder. As in the original code, the
+        bias computed on the context encoder is then copied to the target
+        encoder.
+
+        The model is trained for a single step, so that the value of the bias
+        can be predicted exactly (``+rate`` for one expert, ``-rate`` for the
+        other) and thus checked.
+        """
+        rate = 1e-2
         model = self._make_model(
-            use_moe=True, moe_bias_update_rate=1e-3, moe_bias_clip=0.3,
+            moe_bias_update_rate=rate, moe_bias_clip=0.3,
+            limit_train_batches=1,
         )
-        model.fit(self.loader)  # must not raise
+        gate = model.context_encoder.blocks[0].mlp.gate
+        target_gate = model.target_encoder.blocks[0].mlp.gate
+
+        model.fit(self.loader)
+
+        expected = torch.full_like(gate.bias, rate)
+        self.assertTrue(torch.allclose(gate.bias.abs(), expected))
+        self.assertTrue(torch.equal(target_gate.bias, gate.bias))
+
+    def _legacy_grid_model(self, img_size, legacy_rope):
+        encoder = VisionTransformer3DMoE(
+            img_size=img_size, patch_size=PATCH_SIZE, embed_dim=12, depth=1,
+            num_heads=2, n_shared_experts=1, n_routed_experts=2,
+            n_activated_experts=1, moe_inter_dim=4,
+        )
+        return self._make_model(encoder=encoder, legacy_rope=legacy_rope)
+
+    def test_legacy_rope_should_give_original_positions(self):
+        """ With ``legacy_rope=True``, the encoders and the predictor use the
+        positions of the original Neuro-JEPA code: on a 2x3x4 grid, the flat
+        index is split with strides (2 * 3, 3) in the encoders and (2 * 2, 2)
+        in the predictor.
+        """
+        model = self._legacy_grid_model((8, 12, 16), legacy_rope=True)
+        ids = torch.arange(24)
+
+        def split(ids, s1, s2):
+            return torch.stack(
+                [ids // (s1 * s2), ids % (s1 * s2) // s2, ids % s2], dim=-1
+            ).float()
+
+        for enc in (model.context_encoder, model.target_encoder):
+            self.assertIsInstance(enc.rope, _LegacyRotaryEmbedding3D)
+            positions = enc.rope.get_embed(enc.grid_size)
+            self.assertTrue(torch.equal(positions, split(ids, 2, 3)))
+        self.assertTrue(model.predictor.legacy_rope)
+
+        seen = []
+        blk = model.predictor.predictor_blocks[0]
+        orig = blk.forward
+        blk.forward = lambda x, rope=None: seen.append(rope) or orig(x, rope)
+        masks_x, masks_y = [ids[:12].expand(1, 12)], [ids[12:].expand(1, 12)]
+        model.predictor(torch.rand(1, 12, 12), masks_x, masks_y)
+        self.assertTrue(torch.equal(seen[0][0], split(ids, 2, 2)))
+
+    def test_legacy_rope_should_use_original_rotation(self):
+        """ With ``legacy_rope=True``, all the attention layers of the
+        encoders and of the predictor use the original rotation. Without it,
+        they use the rotation of the backbone.
+        """
+        model = self._legacy_grid_model(VOLUME_SHAPE, legacy_rope=False)
+        legacy = self._legacy_grid_model(VOLUME_SHAPE, legacy_rope=True)
+
+        for m, expected in ((model, RoPEAttention.rotate),
+                            (legacy, _legacy_rotate_queries_or_keys)):
+            attns = [a for a in m.modules() if isinstance(a, RoPEAttention)]
+            self.assertEqual(len(attns), 3)  # 2 encoders + predictor
+            for attn in attns:
+                self.assertIs(attn.rotate, expected)
+
+    def test_legacy_rotation_should_not_be_relative(self):
+        """ The original rotation gives the same pair of channels different
+        frequencies: the score of a query and a key depends on their
+        positions, not only on their offset, unlike the backbone rotation.
+        """
+        q, k = torch.randn(2, 1, 1, 1, 8, dtype=torch.float64)
+
+        def scores(rotate):
+            return torch.stack([
+                (rotate(q, torch.tensor([p + 2.0], dtype=q.dtype))
+                 * rotate(k, torch.tensor([float(p)], dtype=q.dtype))).sum()
+                for p in range(4)
+            ])
+
+        legacy = scores(_legacy_rotate_queries_or_keys)
+        self.assertFalse(torch.allclose(legacy, legacy[:1].expand(4)))
+        fixed = scores(RoPEAttention.rotate)
+        self.assertTrue(torch.allclose(fixed, fixed[:1].expand(4)))
+
+    def test_legacy_rope_should_change_features_on_non_cubic_grid(self):
+        """ On a non-cubic grid, the original positions are wrong, which
+        changes the features of the encoder, also outside of NeuroJEPA.
+        """
+        torch.manual_seed(0)
+        model = self._legacy_grid_model((8, 12, 16), legacy_rope=False)
+        torch.manual_seed(0)
+        legacy = self._legacy_grid_model((8, 12, 16), legacy_rope=True)
+        batch = torch.rand(2, 1, 8, 12, 16)
+
+        with torch.no_grad():
+            self.assertFalse(torch.allclose(
+                model.context_encoder(batch), legacy.context_encoder(batch)
+            ))
+            self.assertTrue(torch.allclose(
+                legacy.context_encoder(batch),
+                forward_vit_encoder(legacy.context_encoder, batch).mean(1),
+            ))
+
+    def test_legacy_rope_should_raise_without_rotary_embeddings(self):
+        """ ``legacy_rope=True`` requires an encoder with 3D rotary
+        position embeddings.
+        """
+        encoder = VisionTransformer3D(
+            img_size=VOLUME_SHAPE, patch_size=PATCH_SIZE, embed_dim=12,
+            depth=1, num_heads=2,
+        )
+
+        with self.assertRaises(TypeError):
+            self._make_model(encoder=encoder, legacy_rope=True)
+
+    def test_should_train_with_legacy_rope(self):
+        """ NeuroJEPA trains with ``legacy_rope=True`` on a non-cubic grid.
+        """
+        model = self._legacy_grid_model((8, 12, 16), legacy_rope=True)
+        loader = DataLoader(
+            VolumeDataset(torch.rand(4, 1, 8, 12, 16)), batch_size=2,
+        )
+
+        model.fit(loader)
+        z = model.transform(loader)
+
+        self.assertEqual(z.shape, (4, 12))
 
 
 if __name__ == "__main__":

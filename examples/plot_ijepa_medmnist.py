@@ -92,7 +92,7 @@ img_size = 64
 load_pretrained = True
 # Fill these two values once a checkpoint is published on HF
 hf_repo_id = "neurospin/nidl_example_ijepa_medmnist"
-hf_checkpoint = "nidl_example_ijepa_medmnist.pt"
+hf_checkpoint = "nidl_example_ijepa_medmnist_v2.pt"
 
 # %%
 # Reproducibility and training configuration
@@ -320,9 +320,7 @@ y_test = y_test.cpu().numpy().reshape(-1)
 # assess sample efficiency.
 
 # %%
-estimator = LogisticRegression(
-    max_iter=1000, random_state=random_seed, n_jobs=1
-)
+estimator = LogisticRegression(max_iter=1000, random_state=random_seed)
 train_sizes = np.unique(
     np.logspace(
         np.log10(max(10, len(X_train) // 20)),

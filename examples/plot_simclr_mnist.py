@@ -289,7 +289,7 @@ y_test = y_test.cpu().numpy()
 # We define the linear probe
 
 # %%
-estimator = LogisticRegression(max_iter=500, random_state=seed, n_jobs=1)
+estimator = LogisticRegression(max_iter=500, random_state=seed)
 # We evaluate the classifier on different data regimes
 train_sizes = np.logspace(np.log10(len(X_train)/100),np.log10(len(X_train)),
                           20,dtype=int)

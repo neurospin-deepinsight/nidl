@@ -60,7 +60,6 @@ encoder can be saved with
     ResNetTruncated
     VisionTransformer3D
     VisionTransformer3DMoE
-    MoEParams
 
 .. autoclasstree:: nidl.backbones.volume
    :strict:

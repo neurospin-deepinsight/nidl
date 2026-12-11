@@ -91,11 +91,7 @@ class ZNormalization(VolumeTransform):
             return torch.std(x) if is_torch else np.std(x)
 
         def cast_eps(ref):
-            return (
-                torch.tensor(self.eps, dtype=ref.dtype, device=ref.device)
-                if is_torch
-                else ref.dtype.type(self.eps)
-            )
+            return float(self.eps) if is_torch else ref.dtype.type(self.eps)
 
         output = (
             np.empty_like(data)
