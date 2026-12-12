@@ -42,10 +42,10 @@ The object is built by `hydra.utils.instantiate
 <https://hydra.cc/docs/advanced/instantiate_objects/overview/>`_.
 
 Configurations are downloaded from the Hub and are not trusted: they can only
-build the estimators, transforms, modules (:class:`torch.nn.Module`) and
-dataclasses of nidl, and only give the classes of nidl, :mod:`torch.nn` and
-:mod:`torch.optim` as parameters. Any other configuration is rejected before
-anything is built.
+build the estimators, transforms, modules and dataclasses of nidl and the
+modules of :mod:`torch.nn`, and only give the classes of nidl,
+:mod:`torch.nn` and :mod:`torch.optim` as parameters. Any other configuration
+is rejected before anything is built.
 """
 
 import dataclasses
@@ -67,8 +67,8 @@ from .validation import get_cache_dir
 #: Key of the version of nidl that wrote a configuration file.
 VERSION_KEY = "nidl_version"
 
-#: Prefix of the classes that a configuration can build.
-BUILD_PREFIX = "nidl."
+#: Prefixes of the classes that a configuration can build.
+BUILD_PREFIXES = ("nidl.", "torch.nn.")
 
 #: Prefixes of the classes that a configuration can give as parameters.
 CLASS_PREFIXES = ("nidl.", "torch.nn.", "torch.optim.")
@@ -249,12 +249,12 @@ def check_config(config: Any) -> None:
                 "allowed, given by their 'path'."
             )
     elif "_target_" in config and not _is_allowed_class(
-        target, (BUILD_PREFIX,), buildable=True
+        target, BUILD_PREFIXES, buildable=True
     ):
         raise ValueError(
             f"'{target}' cannot be built from a configuration: only the "
-            "estimators, transforms, modules and dataclasses of nidl are "
-            "allowed."
+            "estimators, transforms, modules and dataclasses of nidl and the "
+            "modules of torch.nn are allowed."
         )
     for value in config.values():
         check_config(value)

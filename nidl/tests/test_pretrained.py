@@ -56,6 +56,10 @@ REVISION = "0" * 40
 VIT = "nidl.backbones.volume.vit3d.VisionTransformer3D"
 VIT_MOE = "nidl.backbones.volume.vit3d_moe.VisionTransformer3DMoE"
 PREPROCESSING = "nidl.transforms.volume.preprocessing.pretrained"
+#: The normalization layers of 3DINO.
+LAYER_NORM = {
+    "_target_": "torch.nn.LayerNorm", "_partial_": True, "eps": 1.0e-6,
+}
 
 
 def _neuro_jepa(embed_dim, depth, num_heads, inter_dim):
@@ -221,7 +225,7 @@ PUBLISHED = {
                 "no_embed_class": False,
                 "dynamic_img_size": True,
                 "init_values": 1.0e-5,
-                "norm_eps": 1.0e-6,
+                "norm_layer": LAYER_NORM,
             },
             "proj_input_dim": 1024,
             "proj_hidden_dim": 2048,
@@ -285,7 +289,7 @@ def _tiny_dinov2():
         "_target_": "nidl.estimators.ssl.dinov2.DINOv2",
         "encoder": _tiny_vit(
             num_classes=0, global_pool="cls_token", dynamic_img_size=True,
-            init_values=1.0e-5, norm_eps=1.0e-6,
+            init_values=1.0e-5, norm_layer=LAYER_NORM,
         ),
         "proj_input_dim": 12,
         "proj_hidden_dim": 8,
@@ -432,6 +436,10 @@ class TestInstantiate(unittest.TestCase):
             # Imported by a nidl module, but not defined by nidl.
             {"_target_": "nidl.utils.hub.importlib.import_module",
              "name": "os"},
+            # In torch.nn, but not modules.
+            {"_target_": "torch.nn.init.zeros_", "tensor": 1},
+            {"_target_": "torch.nn.Parameter"},
+            {"_target_": "torch.nn.modules.module.torch.load", "f": "x"},
             # Defined by nidl, but neither an estimator, a transform, a
             # module nor a dataclass.
             {"_target_": "nidl.utils.hub.Weights", "filepath": "x"},
@@ -467,6 +475,7 @@ class TestInstantiate(unittest.TestCase):
                        "path": "nidl.backbones.volume.resnet3d.BasicBlock"},
              "layers": [1, 1, 1, 1]},
             {"_target_": "nidl.estimators.ssl.neurojepa.MaskScaleConfig"},
+            LAYER_NORM,
             {"_target_": "hydra.utils.get_class",
              "path": "torch.optim.AdamW"},
         ):
