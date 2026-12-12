@@ -7,11 +7,18 @@
 ##########################################################################
 
 from .intensity import RobustRescaling, ZNormalization
+from .pretrained import (
+    BrainIACPreprocessing,
+    NeuroJEPAPreprocessing,
+    NeuroSimCLRPreprocessing,
+    ThreeDINOPreprocessing,
+)
 from .spatial import (
     CropForeground,
     CropOrPad,
     InverseLetterbox,
     Letterbox,
+    Reorient,
     Resample,
     Resize,
 )

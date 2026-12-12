@@ -166,6 +166,58 @@ built with :func:`~nidl.utils.data_parsing.collate_multimodal`.
     collate_multimodal
 
 
+Pretrained weights
+------------------
+
+All estimators inherit from :class:`~nidl.utils.hub.HubMixin`: they can be
+instantiated with published weights from the Hugging Face Hub, as in
+`transformers <https://huggingface.co/docs/transformers>`_. The
+preprocessing of their inputs is published in the same repository, and
+loaded with the same method of :class:`~nidl.transforms.transforms.Transform`:
+
+.. code-block:: python
+
+    from nidl.estimators.ssl import SimCLR
+    from nidl.transforms import Transform
+
+    model = SimCLR.from_pretrained("nidl-neurospin/brainiac-vit-b")
+    transform = Transform.from_pretrained("nidl-neurospin/brainiac-vit-b")
+
+A published estimator is a folder, or a Hub repository, holding its weights
+in ``model.safetensors`` and its configuration in ``config.yaml``: the
+parameters given to its constructor, its encoder included (see
+:mod:`nidl.utils.hub`). Install the dependencies with
+``pip install nidl[hub]``.
+
+The available models, their expected inputs and licenses are listed in
+:ref:`pretrained_models`.
+
+.. currentmodule:: nidl.utils
+
+.. autosummary::
+   :toctree: generated/
+   :template: class.rst
+
+    hub.HubMixin
+
+.. autosummary::
+   :toctree: generated/
+   :template: function.rst
+
+    hub.instantiate
+    hub.check_config
+
+.. currentmodule:: nidl.estimators
+
+.. autosummary::
+   :toctree: generated/
+   :template: class.rst
+
+    external.ExternalWeights
+    external.NeuroJEPAWeights
+    external.ThreeDINOWeights
+
+
 Probing estimators
 ------------------
 

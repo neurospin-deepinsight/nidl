@@ -1,13 +1,13 @@
 ##########################################################################
-# NSAp - Copyright (C) CEA, 2025
+# NSAp - Copyright (C) CEA, 2026
 # Distributed under the terms of the CeCILL-B license, as published by
 # the CEA-CNRS-INRIA. Refer to the LICENSE file or to
 # http://www.cecill.info/licences/Licence_CeCILL-B_V1-en.html
 # for details.
 ##########################################################################
-from __future__ import annotations
 
 import abc
+import warnings
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Optional, Union
@@ -27,10 +27,19 @@ from pytorch_lightning.utilities.types import (
 from torch.utils import data
 from torchmetrics import MetricCollection
 
-from ..utils.validation import _estimator_is, available_if, check_is_fitted
+from ..utils.hub import (
+    HubMixin,
+    fetch_file,
+    load_safetensors,
+)
+from ..utils.validation import (
+    _estimator_is,
+    available_if,
+    check_is_fitted,
+)
 
 
-class BaseEstimator(pl.LightningModule):
+class BaseEstimator(HubMixin, pl.LightningModule):
     """Base class for all estimators in the NIDL framework designed for
     scalability.
 
@@ -48,6 +57,9 @@ class BaseEstimator(pl.LightningModule):
     This class provides:
 
     - a :meth:`fit` method.
+    - a :meth:`~nidl.utils.hub.HubMixin.from_pretrained` method, to load
+      pretrained estimators from the Hugging Face Hub (see
+      :class:`~nidl.utils.hub.HubMixin`).
     - a :meth:`transform` if the child class inherits from
       :class:`TransformerMixin`
     - a :meth:`transform_with_targets` method if the child class inherits from
@@ -150,7 +162,42 @@ class BaseEstimator(pl.LightningModule):
     Callbacks can help you to tune, monitor or debug an estimator. For
     instance you can check the type of the input batches using
     `BatchTypingCallback` callback.
+
+    .. rubric:: Pretrained estimators
+
+    A pretrained estimator is described, in a local folder or a Hugging Face
+    repository, by a ``model.safetensors`` file holding its weights and a
+    ``config.yaml`` file holding the parameters given to its constructor
+    (see :mod:`nidl.utils.hub`). This file contains:
+
+    - ``nidl_version``: the version of nidl that wrote it;
+    - ``estimator``: the configuration of the estimator;
+    - ``weights`` (optional): for weights published elsewhere, see
+      :class:`~nidl.estimators.external.ExternalWeights`. It can also give
+      the prefixes of the parameters that the weights do not include, which
+      keep their initial values, in ``missing_ok``.
+
+    The parameters of the trainer, such as `devices`, are not in the
+    configuration: give them to
+    :meth:`~nidl.utils.hub.HubMixin.from_pretrained`. The preprocessing of
+    the inputs of the estimator is described separately, usually in the same
+    repository, and loaded with :meth:`Transform.from_pretrained
+    <nidl.utils.hub.HubMixin.from_pretrained>`.
+
+    Examples
+    --------
+    >>> from nidl.estimators.ssl import SimCLR
+    >>> from nidl.transforms import Transform
+    >>> repo_id = "nidl-neurospin/neuro-simclr-resnet18"
+    >>> model = SimCLR.from_pretrained(repo_id, devices=1)
+    >>> preprocess = Transform.from_pretrained(
+    ...     repo_id, input_orientation="LAS"
+    ... )
     """
+
+    CONFIG_NAME = "config.yaml"
+    CONFIG_KEY = "estimator"
+    WEIGHTS_NAME = "model.safetensors"
 
     def __init__(
         self,
@@ -174,7 +221,7 @@ class BaseEstimator(pl.LightningModule):
         ignore: Optional[Sequence[str]] = None,
         random_state: Optional[int] = None,
         **kwargs,
-    ):
+    ) -> None:
         super().__init__()
         if save_hparams:
             self.save_hyperparameters(ignore=ignore)
@@ -206,6 +253,63 @@ class BaseEstimator(pl.LightningModule):
     @property
     def trainer_params(self):
         return self.trainer_params_
+
+    def _load_pretrained(
+        self,
+        config: dict[str, Any],
+        repo_id: Union[str, Path],
+        *,
+        strict: bool,
+        revision: Optional[str] = None,
+        **fetch_kwargs: Any,
+    ) -> None:
+        """Load the weights of the estimator, as described by the
+        ``weights`` entry of its configuration, if any."""
+        weights = config.get("weights") or {}
+        if "repo_id" in weights:  # published by their authors
+            if not weights.get("revision"):
+                raise ValueError(
+                    f"The external weights of '{repo_id}' need a revision."
+                )
+            weights_file = fetch_file(
+                weights["repo_id"],
+                weights.get("filename", self.WEIGHTS_NAME),
+                revision=weights["revision"],
+                **fetch_kwargs,
+            )
+        else:
+            weights_file = fetch_file(
+                repo_id, self.WEIGHTS_NAME, revision=revision, **fetch_kwargs
+            )
+        state_dict = (
+            load_safetensors(weights_file)
+            if weights_file.suffix == ".safetensors"
+            else torch.load(
+                weights_file, map_location="cpu", weights_only=True
+            )
+        )
+        if "converter" in weights:
+            from .external import get_converter
+
+            state_dict = get_converter(weights["converter"]).convert(
+                state_dict
+            )
+        missing_ok = tuple(weights.get("missing_ok", ()))
+        result = self.load_state_dict(state_dict, strict=False)
+        missing = [
+            key
+            for key in result.missing_keys
+            if not key.startswith(missing_ok)
+        ]
+        if missing or result.unexpected_keys:
+            message = (
+                f"The weights do not match {type(self).__name__}: missing "
+                f"keys {missing}, unexpected keys {result.unexpected_keys}."
+            )
+            if strict:
+                raise RuntimeError(message)
+            warnings.warn(message, stacklevel=3)
+        self.fitted_ = True
 
     def fit(
         self,
@@ -329,7 +433,7 @@ class BaseEstimator(pl.LightningModule):
         Notes
         -----
         Outputs are gathered across GPUs in distributed settings, similarly to
-        :meth:`transform`.
+        :meth:`~nidl.estimators.BaseEstimator.transform`.
         """
         check_is_fitted(self)
         trainer = pl.Trainer(**self.trainer_params_)
