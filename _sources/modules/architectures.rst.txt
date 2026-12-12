@@ -55,7 +55,6 @@ various utility functions.
     ResNetTruncated
     VisionTransformer3D
     VisionTransformer3DMoE
-    MoEParams
 
 .. autoclasstree:: nidl.backbones.volume
    :strict:

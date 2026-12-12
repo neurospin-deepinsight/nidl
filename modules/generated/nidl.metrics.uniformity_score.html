@@ -290,6 +290,7 @@
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.YAwareContrastiveLearning.html">nidl.estimators.ssl.YAwareContrastiveLearning</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.BarlowTwins.html">nidl.estimators.ssl.BarlowTwins</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.DINO.html">nidl.estimators.ssl.DINO</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.DINOv2.html">nidl.estimators.ssl.DINOv2</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.IJEPA.html">nidl.estimators.ssl.IJEPA</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.NeuroJEPA.html">nidl.estimators.ssl.NeuroJEPA</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.CoMM.html">nidl.estimators.ssl.CoMM</a></li>
@@ -306,6 +307,8 @@
 <li class="toctree-l3"><a class="reference internal" href="nidl.losses.YAwareInfoNCE.html">nidl.losses.YAwareInfoNCE</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.losses.BarlowTwinsLoss.html">nidl.losses.BarlowTwinsLoss</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.losses.DINOLoss.html">nidl.losses.DINOLoss</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nidl.losses.IBOTPatchLoss.html">nidl.losses.IBOTPatchLoss</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nidl.losses.KoLeoLoss.html">nidl.losses.KoLeoLoss</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.losses.CoMMLoss.html">nidl.losses.CoMMLoss</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.losses.BetaVAELoss.html">nidl.losses.BetaVAELoss</a></li>
 </ul>
@@ -327,7 +330,6 @@
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.ResNetTruncated.html">nidl.backbones.volume.ResNetTruncated</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.VisionTransformer3D.html">nidl.backbones.volume.VisionTransformer3D</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.VisionTransformer3DMoE.html">nidl.backbones.volume.VisionTransformer3DMoE</a></li>
-<li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.MoEParams.html">nidl.backbones.volume.MoEParams</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.densenet121.html">nidl.backbones.volume.densenet121</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.resnet18_trunc.html">nidl.backbones.volume.resnet18_trunc</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.resnet50.html">nidl.backbones.volume.resnet50</a></li>
@@ -459,7 +461,7 @@ function signature, and not how to use it. Please refer to the
 <h1>nidl.metrics.uniformity_score<a class="headerlink" href="#nidl-metrics-uniformity-score" title="Link to this heading">¶</a></h1>
 <dl class="py function">
 <dt class="sig sig-object py" id="nidl.metrics.uniformity_score">
-<span class="sig-prename descclassname"><span class="pre">nidl.metrics.</span></span><span class="sig-name descname"><span class="pre">uniformity_score</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">z</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normalize</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">eps</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-12</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/metrics/ssl.py#L93"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.metrics.uniformity_score" title="Link to this definition">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">nidl.metrics.</span></span><span class="sig-name descname"><span class="pre">uniformity_score</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">z</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normalize</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">eps</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-12</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/1b92dc27/nidl/metrics/ssl.py#L93"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.metrics.uniformity_score" title="Link to this definition">¶</a></dt>
 <dd><p>Compute the uniformity score of an embedding <a class="reference internal" href="#r4616aa471b76-1" id="id1">[1]</a></p>
 <p>This metric measures how uniform the embedding vectors are distributed
 on the unit hypersphere. Lower values = more uniform distribution.</p>

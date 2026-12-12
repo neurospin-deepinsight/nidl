@@ -44,7 +44,7 @@ First, we need to load the packages to run this notebook:
 
 Import packages
 
-.. GENERATED FROM PYTHON SOURCE LINES 27-45
+.. GENERATED FROM PYTHON SOURCE LINES 27-46
 
 .. code-block:: Python
 
@@ -53,6 +53,7 @@ Import packages
     import numpy as np
     import pandas as pd
     import seaborn as sns
+    from huggingface_hub import hf_hub_download
     from nilearn import datasets, plotting
     from sklearn.gaussian_process import GaussianProcessRegressor
     from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
@@ -73,7 +74,7 @@ Import packages
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 46-54
+.. GENERATED FROM PYTHON SOURCE LINES 47-55
 
 Load the OpenBHB dataset and plot the modalities
 ------------------------------------------------
@@ -84,7 +85,7 @@ anatomical brains. It contains :math:`n_{train}=3227` training images and
 subjects (age, sex) are available along with the details on the acquisition
 machines (magnetic field strength, acquisition setting).
 
-.. GENERATED FROM PYTHON SOURCE LINES 54-68
+.. GENERATED FROM PYTHON SOURCE LINES 55-69
 
 .. code-block:: Python
 
@@ -109,7 +110,7 @@ machines (magnetic field strength, acquisition setting).
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 69-84
+.. GENERATED FROM PYTHON SOURCE LINES 70-85
 
 Plot whole-brain Voxel-Based Morphometry (VBM) and Quasi-Raw images
 -------------------------------------------------------------------
@@ -127,7 +128,7 @@ different modalities:
   original scan as possible, providing input that is close to raw data while still
   being in the same physical space across subjects.
 
-.. GENERATED FROM PYTHON SOURCE LINES 84-99
+.. GENERATED FROM PYTHON SOURCE LINES 85-100
 
 .. code-block:: Python
 
@@ -173,11 +174,11 @@ different modalities:
 
     (121, 145, 121)
 
-    <nilearn.plotting.displays._slicers.OrthoSlicer object at 0x72e97155bf80>
+    <nilearn.plotting.displays._slicers.OrthoSlicer object at 0x72474aca97c0>
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 100-105
+.. GENERATED FROM PYTHON SOURCE LINES 101-106
 
 Plot VBM-ROI on the Neuromorphometrics atlas
 --------------------------------------------
@@ -185,7 +186,7 @@ Plot VBM-ROI on the Neuromorphometrics atlas
 In this visualization, we map **regional gray matter volumes (VBM-ROI)** onto
 a brain template using the Neuromorphometrics atlas**:
 
-.. GENERATED FROM PYTHON SOURCE LINES 105-152
+.. GENERATED FROM PYTHON SOURCE LINES 106-153
 
 .. code-block:: Python
 
@@ -250,11 +251,11 @@ a brain template using the Neuromorphometrics atlas**:
  .. code-block:: none
 
 
-    <nilearn.plotting.displays._slicers.OrthoSlicer object at 0x72e9712c6540>
+    <nilearn.plotting.displays._slicers.OrthoSlicer object at 0x72474abf6c30>
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 153-182
+.. GENERATED FROM PYTHON SOURCE LINES 154-183
 
 Plot Surface-Based Measures from FreeSurfer
 -------------------------------------------
@@ -286,7 +287,7 @@ Desikan and Destrieux-based measures. For the xhemi data, which is computed
 on the higher-resolution fsaverage7 surface, visualization can be done similarly
 but requires using the corresponding fsaverage7 mesh files.
 
-.. GENERATED FROM PYTHON SOURCE LINES 184-190
+.. GENERATED FROM PYTHON SOURCE LINES 185-191
 
 Visualize regional measures on the Destrieux atlas
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -295,7 +296,7 @@ We start by visualizing the regional measures based on the Destrieux atlas.
 The following function maps the regional values onto the fsaverage5 surface
 for visualization.
 
-.. GENERATED FROM PYTHON SOURCE LINES 190-260
+.. GENERATED FROM PYTHON SOURCE LINES 191-265
 
 .. code-block:: Python
 
@@ -303,9 +304,13 @@ for visualization.
 
     def map_freesurfer_destrieux_data(roi_values, labels, hemi="left"):
         # Load Destrieux atlas
-        fsaverage = datasets.fetch_atlas_surf_destrieux(verbose=0)
-        fs_labels = list(fsaverage["labels"])
-        map_hemi = fsaverage[f"map_{hemi}"]
+        annot_file = hf_hub_download(
+            repo_id="nidl-neurospin/brain-atlases",
+            filename=f"surface/destrieux/fsaverage5/{hemi}.aparc.a2009s.annot",
+            repo_type="dataset",
+        )
+        map_hemi, _, names = nibabel.freesurfer.read_annot(annot_file)
+        fs_labels = [name.decode("utf-8") for name in names]
 
         # Map ROI values to vertex-wise data using the labels
         idx_mapping = {name: fs_labels.index(name) for name in labels}
@@ -381,7 +386,7 @@ for visualization.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 261-272
+.. GENERATED FROM PYTHON SOURCE LINES 266-277
 
 Visualize fine-grained measures on the fsaverage7 template
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -395,7 +400,7 @@ the left hemisphere using the higher-resolution fsaverage7 template:
   in millimiter.
 - `lh.thickness`: Cortical thickness values at each vertex (in millimiter).
 
-.. GENERATED FROM PYTHON SOURCE LINES 272-308
+.. GENERATED FROM PYTHON SOURCE LINES 277-313
 
 .. code-block:: Python
 
@@ -448,9 +453,10 @@ the left hemisphere using the higher-resolution fsaverage7 template:
 
  .. code-block:: none
 
+    [fetch_surf_fsaverage] Added README.md to /home/runner/nilearn_data
     [fetch_surf_fsaverage] Dataset created in /home/runner/nilearn_data/fsaverage
     [fetch_surf_fsaverage] Downloading data from https://osf.io/svf8k/download ...
-    [fetch_surf_fsaverage]     Downloaded 11657216 of 34242788 bytes (34.0%%, 00 HR 00 MIN 02 SEC remaining)
+    [fetch_surf_fsaverage]     Downloaded 7954432 of 34242788 bytes (23.2%%, 00 HR 00 MIN 03 SEC remaining)
     [fetch_surf_fsaverage]  ...done. (4 seconds, 0 min)
 
     [fetch_surf_fsaverage] Extracting data from /home/runner/nilearn_data/fsaverage/735bf0f211246c83396b5f21f706c224/download...
@@ -460,7 +466,7 @@ the left hemisphere using the higher-resolution fsaverage7 template:
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 309-326
+.. GENERATED FROM PYTHON SOURCE LINES 314-331
 
 Fit machine learning models for age and sex prediction
 ------------------------------------------------------
@@ -480,7 +486,7 @@ We will compare three representations of the brain:
 
 We start by loading all the relevant datasets for these tasks:
 
-.. GENERATED FROM PYTHON SOURCE LINES 326-372
+.. GENERATED FROM PYTHON SOURCE LINES 331-377
 
 .. code-block:: Python
 
@@ -547,7 +553,7 @@ We start by loading all the relevant datasets for these tasks:
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 373-379
+.. GENERATED FROM PYTHON SOURCE LINES 378-384
 
 Age prediction with Ridge regression
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -556,7 +562,7 @@ We will use a Ridge regression model with standard scaling as a baseline
 for age prediction. We will evaluate the model using the R² score and visualize
 the predicted vs. true ages for the three modalities.
 
-.. GENERATED FROM PYTHON SOURCE LINES 379-420
+.. GENERATED FROM PYTHON SOURCE LINES 384-425
 
 .. code-block:: Python
 
@@ -613,7 +619,7 @@ the predicted vs. true ages for the three modalities.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 421-426
+.. GENERATED FROM PYTHON SOURCE LINES 426-431
 
 Sex classification with logistic regression
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -621,7 +627,7 @@ Sex classification with logistic regression
 Next, we will use a logistic regression model with standard scaling as a
 baseline for sex classification. We will evaluate the model using accuracy.
 
-.. GENERATED FROM PYTHON SOURCE LINES 426-457
+.. GENERATED FROM PYTHON SOURCE LINES 431-462
 
 .. code-block:: Python
 
@@ -669,7 +675,7 @@ baseline for sex classification. We will evaluate the model using accuracy.
 
  .. code-block:: none
 
-    /home/runner/work/nidl/nidl/examples/plot_openbhb.py:439: FutureWarning: 
+    /home/runner/work/nidl/nidl/examples/plot_openbhb.py:444: FutureWarning: 
 
     Passing `palette` without assigning `hue` is deprecated and will be removed in v0.14.0. Assign the `x` variable to `hue` and set `legend=False` for the same effect.
 
@@ -678,7 +684,7 @@ baseline for sex classification. We will evaluate the model using accuracy.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 458-463
+.. GENERATED FROM PYTHON SOURCE LINES 463-468
 
 Observations: the VBM representation gives the best results for both tasks,
 indicating that regional gray matter volumes are highly informative for predicting
@@ -686,7 +692,7 @@ age and sex. Nevertheless, it would be interesting to check whether combining th
 modalities would improve the result, which would mean that they provide complementary
 information. This is left as an exercise to the reader.
 
-.. GENERATED FROM PYTHON SOURCE LINES 465-474
+.. GENERATED FROM PYTHON SOURCE LINES 470-479
 
 Modeling brain aging trajectories
 ---------------------------------
@@ -698,11 +704,11 @@ Neuromorphometrics atlas for each subject to regress a Gaussian Process
 Regression (GPR) against age. This way, we will estimate the mean and
 standard variation of the GM volume trajectories.
 
-.. GENERATED FROM PYTHON SOURCE LINES 477-478
+.. GENERATED FROM PYTHON SOURCE LINES 482-483
 
 We start by formatting correctly the previous data before fitting the GPR.
 
-.. GENERATED FROM PYTHON SOURCE LINES 478-522
+.. GENERATED FROM PYTHON SOURCE LINES 483-527
 
 .. code-block:: Python
 
@@ -757,12 +763,12 @@ We start by formatting correctly the previous data before fitting the GPR.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 523-525
+.. GENERATED FROM PYTHON SOURCE LINES 528-530
 
 We can now fit the GPR model to obtain brain aging trajectories
 of gray matter volumes:
 
-.. GENERATED FROM PYTHON SOURCE LINES 525-554
+.. GENERATED FROM PYTHON SOURCE LINES 530-559
 
 .. code-block:: Python
 
@@ -802,11 +808,11 @@ of gray matter volumes:
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 555-556
+.. GENERATED FROM PYTHON SOURCE LINES 560-561
 
 Finally, we plot the brain trajectories per brain region:
 
-.. GENERATED FROM PYTHON SOURCE LINES 556-601
+.. GENERATED FROM PYTHON SOURCE LINES 561-606
 
 .. code-block:: Python
 
@@ -867,14 +873,14 @@ Finally, we plot the brain trajectories per brain region:
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 602-606
+.. GENERATED FROM PYTHON SOURCE LINES 607-611
 
 Observations: We retrieve some results from the literature [2]_, [3]_
 in particular regarding the earlier atrophy of the thalamus compared to
 hippocampus and amygdala (relatively preserved until 50-60 years old) and
 global atrophy early-on of pre-central and post-central gryus.
 
-.. GENERATED FROM PYTHON SOURCE LINES 608-627
+.. GENERATED FROM PYTHON SOURCE LINES 613-632
 
 References
 ----------
@@ -899,9 +905,9 @@ References
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (1 minutes 47.466 seconds)
+   **Total running time of the script:** (1 minutes 39.917 seconds)
 
-**Estimated memory usage:**  1427 MB
+**Estimated memory usage:**  1414 MB
 
 
 .. _sphx_glr_download_auto_examples_plot_openbhb.py:

@@ -9,7 +9,7 @@
 <meta property="og:site_name" content="Nidl" />
 <meta property="og:image" content="https://neurospin-deepinsight.github.io/nidl/_static/nidl-logo.png" />
 <meta property="og:image:alt" content="Nidl" />
-<link rel="search" title="Search" href="../../search.html"><link rel="next" title="nidl.backbones.volume.MoEParams" href="nidl.backbones.volume.MoEParams.html"><link rel="prev" title="nidl.backbones.volume.VisionTransformer3D" href="nidl.backbones.volume.VisionTransformer3D.html">
+<link rel="search" title="Search" href="../../search.html"><link rel="next" title="nidl.backbones.volume.densenet121" href="nidl.backbones.volume.densenet121.html"><link rel="prev" title="nidl.backbones.volume.VisionTransformer3D" href="nidl.backbones.volume.VisionTransformer3D.html">
         <link rel="prefetch" href="../../_static/nidl-transparent.png" as="image">
 
     <link rel="shortcut icon" href="../../_static/favicon.ico"><!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
@@ -288,6 +288,7 @@
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.YAwareContrastiveLearning.html">nidl.estimators.ssl.YAwareContrastiveLearning</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.BarlowTwins.html">nidl.estimators.ssl.BarlowTwins</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.DINO.html">nidl.estimators.ssl.DINO</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.DINOv2.html">nidl.estimators.ssl.DINOv2</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.IJEPA.html">nidl.estimators.ssl.IJEPA</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.NeuroJEPA.html">nidl.estimators.ssl.NeuroJEPA</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.CoMM.html">nidl.estimators.ssl.CoMM</a></li>
@@ -304,6 +305,8 @@
 <li class="toctree-l3"><a class="reference internal" href="nidl.losses.YAwareInfoNCE.html">nidl.losses.YAwareInfoNCE</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.losses.BarlowTwinsLoss.html">nidl.losses.BarlowTwinsLoss</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.losses.DINOLoss.html">nidl.losses.DINOLoss</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nidl.losses.IBOTPatchLoss.html">nidl.losses.IBOTPatchLoss</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nidl.losses.KoLeoLoss.html">nidl.losses.KoLeoLoss</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.losses.CoMMLoss.html">nidl.losses.CoMMLoss</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.losses.BetaVAELoss.html">nidl.losses.BetaVAELoss</a></li>
 </ul>
@@ -325,7 +328,6 @@
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.ResNetTruncated.html">nidl.backbones.volume.ResNetTruncated</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.VisionTransformer3D.html">nidl.backbones.volume.VisionTransformer3D</a></li>
 <li class="toctree-l3 current current-page"><a class="current reference internal" href="#">nidl.backbones.volume.VisionTransformer3DMoE</a></li>
-<li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.MoEParams.html">nidl.backbones.volume.MoEParams</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.densenet121.html">nidl.backbones.volume.densenet121</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.resnet18_trunc.html">nidl.backbones.volume.resnet18_trunc</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.resnet50.html">nidl.backbones.volume.resnet50</a></li>
@@ -457,18 +459,33 @@ signature, and not how to use it. Please refer to the
 <h1>nidl.backbones.volume.VisionTransformer3DMoE<a class="headerlink" href="#nidl-backbones-volume-visiontransformer3dmoe" title="Link to this heading">¶</a></h1>
 <dl class="py class">
 <dt class="sig sig-object py" id="nidl.backbones.volume.VisionTransformer3DMoE">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">nidl.backbones.volume.</span></span><span class="sig-name descname"><span class="pre">VisionTransformer3DMoE</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">img_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(96,</span> <span class="pre">108,</span> <span class="pre">96)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">patch_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(12,</span> <span class="pre">12,</span> <span class="pre">12)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">in_chans</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">embed_dim</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">768</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">depth</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">num_heads</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mlp_ratio</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drop_path_rate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">use_moe</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moe_params</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">init_std</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.02</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/backbones/volume/vit3d_moe.py#L517"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.backbones.volume.VisionTransformer3DMoE" title="Link to this definition">¶</a></dt>
-<dd><p>Bases: <a class="reference external" href="https://docs.pytorch.org/docs/main/generated/torch.nn.Module.html#torch.nn.Module" title="(in PyTorch main (2.17.0a0+git2f14b60 ))"><code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></a></p>
-<p>3D ViT backbone with an optional sparse Mixture-of-Experts (MoE)
-mixed in at configurable layers.</p>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">nidl.backbones.volume.</span></span><span class="sig-name descname"><span class="pre">VisionTransformer3DMoE</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">img_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(96</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">108</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">96)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">patch_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">12)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">in_chans</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">num_classes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">global_pool</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'avg'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">embed_dim</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">768</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">depth</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">num_heads</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mlp_ratio</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">qkv_bias</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">attn_gate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">class_token</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reg_tokens</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fc_norm</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dynamic_img_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drop_rate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">proj_drop_rate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">attn_drop_rate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drop_path_rate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">norm_layer</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'torch.nn.modules.normalization.LayerNorm'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">norm_eps</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">act_layer</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'torch.nn.modules.activation.GELU'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moe_layer_indices</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_shared_experts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_routed_experts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">16</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_activated_experts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moe_inter_dim</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">384</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moe_score_func</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'softmax'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moe_route_scale</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">init_std</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.02</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/1b92dc27/nidl/backbones/volume/vit3d_moe.py#L537"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.backbones.volume.VisionTransformer3DMoE" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.pytorch.org/docs/main/generated/torch.nn.Module.html#torch.nn.Module" title="(in PyTorch main (2.17.0a0+git42170e0 ))"><code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></a></p>
+<p>3D Vision Transformer with Mixture-of-Experts (MoE) layers.</p>
+<p>In a MoE block, the dense MLP is replaced by several smaller MLPs (the
+experts), and a router selects which of them process each token. The
+blocks listed in <code class="docutils literal notranslate"><span class="pre">moe_layer_indices</span></code> are MoE blocks, the others use a
+dense MLP. The position of the patches is encoded with rotary position
+embeddings (RoPE) in the attention layers.</p>
+<p><code class="docutils literal notranslate"><span class="pre">forward_features</span></code> returns the tokens, and <code class="docutils literal notranslate"><span class="pre">forward</span></code> returns the
+pooled features (or the logits if <code class="docutils literal notranslate"><span class="pre">num_classes</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>). The positions of
+the patches are given to each block with <code class="docutils literal notranslate"><span class="pre">block(x,</span> <span class="pre">rope=rope)</span></code>, where
+<code class="docutils literal notranslate"><span class="pre">rope</span></code> comes from <code class="docutils literal notranslate"><span class="pre">self.rope.get_embed(grid_size)</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>img_size</strong><span class="classifier">(int, int, int), default=(96, 108, 96)</span></dt><dd><p>Size (in voxels) of the input volume.</p>
+<dt><strong>img_size</strong><span class="classifier">(int, int, int), default=(96, 108, 96)</span></dt><dd><p>Size (in voxels) of the input volume. It must be divisible by
+<code class="docutils literal notranslate"><span class="pre">patch_size</span></code>.</p>
 </dd>
-<dt><strong>patch_size</strong><span class="classifier">(int, int, int), default=(12, 12, 12)</span></dt><dd><p>Size (in voxels) of one cubic patch (“tubelet”).</p>
+<dt><strong>patch_size</strong><span class="classifier">(int, int, int), default=(12, 12, 12)</span></dt><dd><p>Size (in voxels) of one patch.</p>
 </dd>
 <dt><strong>in_chans</strong><span class="classifier">int, default=1</span></dt><dd><p>Number of input channels.</p>
+</dd>
+<dt><strong>num_classes</strong><span class="classifier">int, default=0</span></dt><dd><p>Number of output classes. If 0, the head is the identity.</p>
+</dd>
+<dt><strong>global_pool</strong><span class="classifier">{“avg”, “max”, “avgmax”, “cls_token”, “”}, default=”avg”</span></dt><dd><p>Pooling in <code class="docutils literal notranslate"><span class="pre">forward_head</span></code>: “avg”, “max” and “avgmax” pool the patch
+tokens, “cls_token” takes the class token (requires
+<code class="docutils literal notranslate"><span class="pre">class_token=True</span></code>). If “”, no pooling is applied.</p>
 </dd>
 <dt><strong>embed_dim</strong><span class="classifier">int, default=768</span></dt><dd><p>Token embedding dimension.</p>
 </dd>
@@ -476,59 +493,286 @@ mixed in at configurable layers.</p>
 </dd>
 <dt><strong>num_heads</strong><span class="classifier">int, default=12</span></dt><dd><p>Number of attention heads.</p>
 </dd>
-<dt><strong>mlp_ratio</strong><span class="classifier">float, default=4.0</span></dt><dd><p>Ratio between the MLP hidden dimension and <cite>embed_dim</cite> (dense
-blocks only; MoE blocks use <cite>moe_params.moe_inter_dim</cite> instead).</p>
+<dt><strong>mlp_ratio</strong><span class="classifier">float, default=4.0</span></dt><dd><p>Ratio between the MLP hidden dimension and <code class="docutils literal notranslate"><span class="pre">embed_dim</span></code> (dense
+blocks only; MoE blocks use <code class="docutils literal notranslate"><span class="pre">moe_inter_dim</span></code> instead).</p>
+</dd>
+<dt><strong>qkv_bias</strong><span class="classifier">bool, default=True</span></dt><dd><p>Whether to use a bias in the query, key and value projections (and
+in the attention gate, if any).</p>
+</dd>
+<dt><strong>attn_gate</strong><span class="classifier">bool, default=False</span></dt><dd><p>Whether to multiply the output of each attention head by a learned
+sigmoid gate computed from each input token.</p>
+</dd>
+<dt><strong>class_token</strong><span class="classifier">bool, default=False</span></dt><dd><p>Whether to prepend a learnable class token to the patch tokens.</p>
+</dd>
+<dt><strong>reg_tokens</strong><span class="classifier">int, default=0</span></dt><dd><p>Number of learnable register tokens, added after the class token.
+Like the class token, they are not rotated by RoPE.</p>
+</dd>
+<dt><strong>fc_norm</strong><span class="classifier">bool, default=False</span></dt><dd><p>Whether to apply a normalization layer after pooling. The tokens
+are always normalized by <code class="docutils literal notranslate"><span class="pre">norm</span></code> before pooling.</p>
+</dd>
+<dt><strong>dynamic_img_size</strong><span class="classifier">bool, default=False</span></dt><dd><p>Whether to accept inputs whose spatial size differs from
+<code class="docutils literal notranslate"><span class="pre">img_size</span></code>. The spatial size of each input must still be
+divisible by <code class="docutils literal notranslate"><span class="pre">patch_size</span></code>. The rotary position embeddings are
+built for each input size.</p>
+</dd>
+<dt><strong>drop_rate</strong><span class="classifier">float, default=0.0</span></dt><dd><p>Dropout rate before the classification head.</p>
+</dd>
+<dt><strong>proj_drop_rate</strong><span class="classifier">float, default=0.0</span></dt><dd><p>Dropout rate after the attention projection and in the MLPs of each
+block.</p>
+</dd>
+<dt><strong>attn_drop_rate</strong><span class="classifier">float, default=0.0</span></dt><dd><p>Dropout rate of the attention weights in each block.</p>
 </dd>
 <dt><strong>drop_path_rate</strong><span class="classifier">float, default=0.0</span></dt><dd><p>Maximum stochastic-depth drop rate, linearly increased across
 blocks.</p>
 </dd>
-<dt><strong>use_moe</strong><span class="classifier">bool, default=False</span></dt><dd><p>Whether to replace the dense MLP with a sparse MoE (see <cite>MoE</cite>) in
-the blocks listed in <cite>moe_params.moe_layer_indices</cite>.</p>
+<dt><strong>norm_layer</strong><span class="classifier">callable, default=nn.LayerNorm</span></dt><dd><p>Normalization layer constructor, used in the blocks, for <code class="docutils literal notranslate"><span class="pre">norm</span></code>
+and for <code class="docutils literal notranslate"><span class="pre">fc_norm</span></code>. It must accept an <code class="docutils literal notranslate"><span class="pre">eps</span></code> argument.</p>
 </dd>
-<dt><strong>moe_params</strong><span class="classifier">MoEParams or None, default=None</span></dt><dd><p>Sparse MoE hyperparameters. Required if <cite>use_moe=True</cite>.</p>
+<dt><strong>norm_eps</strong><span class="classifier">float, default=1e-5</span></dt><dd><p>Epsilon of all the normalization layers, given as <code class="docutils literal notranslate"><span class="pre">eps</span></code> to
+<code class="docutils literal notranslate"><span class="pre">norm_layer</span></code>.</p>
+</dd>
+<dt><strong>act_layer</strong><span class="classifier">callable, default=nn.GELU</span></dt><dd><p>Activation layer constructor of the MLPs (dense MLPs and experts).</p>
+</dd>
+<dt><strong>moe_layer_indices</strong><span class="classifier">sequence of int or None, default=None</span></dt><dd><p>Which blocks use a MoE layer instead of a dense MLP. Blocks are
+numbered from 0 (first block) to <code class="docutils literal notranslate"><span class="pre">depth</span> <span class="pre">-</span> <span class="pre">1</span></code> (last block). For
+instance, with <code class="docutils literal notranslate"><span class="pre">depth=4</span></code>, <code class="docutils literal notranslate"><span class="pre">moe_layer_indices=(1,</span> <span class="pre">3)</span></code> gives a
+dense block, a MoE block, a dense block and a MoE block. At least
+one index must be given.
+If <code class="docutils literal notranslate"><span class="pre">None</span></code>, dense and MoE blocks alternate and the last block is a
+MoE block, e.g. for <code class="docutils literal notranslate"><span class="pre">depth=12</span></code>: MoE blocks 1, 3, 5, 7, 9 and 11.</p>
+</dd>
+<dt><strong>n_shared_experts</strong><span class="classifier">int, default=2</span></dt><dd><p>Number of shared experts in a MoE block, always active for every
+token.</p>
+</dd>
+<dt><strong>n_routed_experts</strong><span class="classifier">int, default=16</span></dt><dd><p>Number of routed experts in a MoE block, from which the router
+chooses.</p>
+</dd>
+<dt><strong>n_activated_experts</strong><span class="classifier">int, default=6</span></dt><dd><p>Number of routed experts activated (top-k) for each token.</p>
+</dd>
+<dt><strong>moe_inter_dim</strong><span class="classifier">int, default=384</span></dt><dd><p>Hidden dimension of the MLP of each expert.</p>
+</dd>
+<dt><strong>moe_score_func</strong><span class="classifier">{“softmax”, “sigmoid”}, default=”softmax”</span></dt><dd><p>Function turning the router logits into routing scores.</p>
+</dd>
+<dt><strong>moe_route_scale</strong><span class="classifier">float, default=4.0</span></dt><dd><p>Scalar applied to the routing weights.</p>
 </dd>
 <dt><strong>init_std</strong><span class="classifier">float, default=0.02</span></dt><dd><p>Standard deviation used for truncated-normal weight init.</p>
 </dd>
 </dl>
 </dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>patch_embed</strong><span class="classifier">PatchEmbed3D</span></dt><dd><p>Patch embedding, with the patch size in <code class="docutils literal notranslate"><span class="pre">patch_embed.patch_size</span></code>
+and the number of patches along each axis in
+<code class="docutils literal notranslate"><span class="pre">patch_embed.grid_size</span></code>.</p>
+</dd>
+<dt><strong>rope</strong><span class="classifier">RotaryEmbedding3D</span></dt><dd><p>Builds the positions given to the blocks for the rotary position
+embeddings.</p>
+</dd>
+<dt><strong>blocks</strong><span class="classifier">nn.ModuleList</span></dt><dd><p>Transformer blocks, called as <code class="docutils literal notranslate"><span class="pre">block(x,</span> <span class="pre">rope=rope)</span></code>.</p>
+</dd>
+<dt><strong>moe_layer_indices</strong><span class="classifier">list of int</span></dt><dd><p>Indices of the MoE blocks.</p>
+</dd>
 </dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>If <code class="docutils literal notranslate"><span class="pre">moe_layer_indices</span></code> is empty, if one of its indices is not
+between 0 and <code class="docutils literal notranslate"><span class="pre">depth</span> <span class="pre">-</span> <span class="pre">1</span></code>, or if <code class="docutils literal notranslate"><span class="pre">global_pool</span></code> is not supported
+(e.g., “cls_token” without class token).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>The blocks need the positions of the patches (<code class="docutils literal notranslate"><span class="pre">rope</span></code>) in addition to
+the tokens. To run the blocks on a subset of the patches (e.g., for
+masking), select the same patches in <code class="docutils literal notranslate"><span class="pre">rope</span></code>. The class and register
+tokens are not rotated: they have no position.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="nidl.backbones.volume.VisionTransformer3DMoE.__init__">
-<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">img_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(96,</span> <span class="pre">108,</span> <span class="pre">96)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">patch_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(12,</span> <span class="pre">12,</span> <span class="pre">12)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">in_chans</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">embed_dim</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">768</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">depth</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">num_heads</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mlp_ratio</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drop_path_rate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">use_moe</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moe_params</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">init_std</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.02</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/backbones/volume/vit3d_moe.py#L550"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.backbones.volume.VisionTransformer3DMoE.__init__" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">img_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(96</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">108</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">96)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">patch_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">12)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">in_chans</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">num_classes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">global_pool</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'avg'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">embed_dim</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">768</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">depth</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">num_heads</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">12</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mlp_ratio</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">qkv_bias</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">attn_gate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">class_token</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reg_tokens</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fc_norm</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dynamic_img_size</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drop_rate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">proj_drop_rate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">attn_drop_rate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drop_path_rate</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">norm_layer</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'torch.nn.modules.normalization.LayerNorm'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">norm_eps</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">act_layer</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;class</span> <span class="pre">'torch.nn.modules.activation.GELU'&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moe_layer_indices</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_shared_experts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_routed_experts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">16</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_activated_experts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">6</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moe_inter_dim</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">384</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moe_score_func</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'softmax'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">moe_route_scale</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">4.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">init_std</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.02</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/1b92dc27/nidl/backbones/volume/vit3d_moe.py#L666"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.backbones.volume.VisionTransformer3DMoE.__init__" title="Link to this definition">¶</a></dt>
 <dd><p>Initialize internal Module state, shared by both nn.Module and ScriptModule.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="nidl.backbones.volume.VisionTransformer3DMoE.forward">
-<span class="sig-name descname"><span class="pre">forward</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">masks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/backbones/volume/vit3d_moe.py#L638"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.backbones.volume.VisionTransformer3DMoE.forward" title="Link to this definition">¶</a></dt>
-<dd><p>Encode a volume into patch tokens.</p>
+<span class="sig-name descname"><span class="pre">forward</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/1b92dc27/nidl/backbones/volume/vit3d_moe.py#L992"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.backbones.volume.VisionTransformer3DMoE.forward" title="Link to this definition">¶</a></dt>
+<dd><p>Encode a volume, then apply the pooling and the classification head.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>x</strong><span class="classifier">torch.Tensor</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">C,</span> <span class="pre">H,</span> <span class="pre">W,</span> <span class="pre">D)</span></code> volume.</p>
-</dd>
-<dt><strong>masks</strong><span class="classifier">list of torch.Tensor or None, default=None</span></dt><dd><p>Optional list of <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">K)</span></code> LongTensors: if given, only those
-patch indices are kept, and the output batch is multiplied by
-<code class="docutils literal notranslate"><span class="pre">len(masks)</span></code> (one block per mask, concatenated along batch).</p>
+<dt><strong>x</strong><span class="classifier">torch.Tensor</span></dt><dd><p>Input volume of shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">C,</span> <span class="pre">H,</span> <span class="pre">W,</span> <span class="pre">D)</span></code>.</p>
 </dd>
 </dl>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt><strong>tokens</strong><span class="classifier">torch.Tensor</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">(B[*len(masks)],</span> <span class="pre">K,</span> <span class="pre">E)</span></code> patch tokens.</p>
-</dd>
-<dt><strong>moe_scores</strong><span class="classifier">list</span></dt><dd><p>One entry per block of router scores, or an empty list if
-<cite>use_moe=False</cite>.</p>
+<dt>torch.Tensor</dt><dd><p>Logits of shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">num_classes)</span></code>, or pooled features of shape
+<code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">E)</span></code> if <code class="docutils literal notranslate"><span class="pre">num_classes=0</span></code>.</p>
 </dd>
 </dl>
 </dd>
 </dl>
 </dd></dl>
 
-<dl class="py property">
-<dt class="sig sig-object py" id="nidl.backbones.volume.VisionTransformer3DMoE.grid_shape">
-<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">grid_shape</span></span><a class="headerlink" href="#nidl.backbones.volume.VisionTransformer3DMoE.grid_shape" title="Link to this definition">¶</a></dt>
-<dd><p>(nH, nW, nD) patch-grid dimensions.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="nidl.backbones.volume.VisionTransformer3DMoE.forward_features">
+<span class="sig-name descname"><span class="pre">forward_features</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">return_moe_scores</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/1b92dc27/nidl/backbones/volume/vit3d_moe.py#L890"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.backbones.volume.VisionTransformer3DMoE.forward_features" title="Link to this definition">¶</a></dt>
+<dd><p>Encode a volume into patch tokens.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>x</strong><span class="classifier">torch.Tensor</span></dt><dd><p>Input volume of shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">C,</span> <span class="pre">H,</span> <span class="pre">W,</span> <span class="pre">D)</span></code>.</p>
+</dd>
+<dt><strong>return_moe_scores</strong><span class="classifier">bool, default=False</span></dt><dd><p>Whether to also return the scores given by the MoE routers.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>tokens</strong><span class="classifier">torch.Tensor</span></dt><dd><p>Tokens of shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">P</span> <span class="pre">+</span> <span class="pre">N,</span> <span class="pre">E)</span></code>: the <code class="docutils literal notranslate"><span class="pre">P</span></code> class and register
+tokens (<code class="docutils literal notranslate"><span class="pre">num_prefix_tokens</span></code>), followed by the <code class="docutils literal notranslate"><span class="pre">N</span></code> patch
+tokens. <code class="docutils literal notranslate"><span class="pre">E</span></code> is the embedding dimension.</p>
+</dd>
+<dt><strong>moe_scores</strong><span class="classifier">list</span></dt><dd><p>Only returned if <code class="docutils literal notranslate"><span class="pre">return_moe_scores=True</span></code>. One entry per
+block: the router scores of shape
+<code class="docutils literal notranslate"><span class="pre">(B</span> <span class="pre">*</span> <span class="pre">(P</span> <span class="pre">+</span> <span class="pre">N),</span> <span class="pre">n_routed_experts)</span></code> for a MoE block, <code class="docutils literal notranslate"><span class="pre">None</span></code> for
+a dense block.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nidl.backbones.volume.VisionTransformer3DMoE.forward_head">
+<span class="sig-name descname"><span class="pre">forward_head</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pre_logits</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/1b92dc27/nidl/backbones/volume/vit3d_moe.py#L967"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.backbones.volume.VisionTransformer3DMoE.forward_head" title="Link to this definition">¶</a></dt>
+<dd><p>Apply the pooling and the classification head.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>x</strong><span class="classifier">torch.Tensor</span></dt><dd><p>Tokens of shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">P</span> <span class="pre">+</span> <span class="pre">N,</span> <span class="pre">E)</span></code>, as returned by
+<code class="docutils literal notranslate"><span class="pre">forward_features</span></code>.</p>
+</dd>
+<dt><strong>pre_logits</strong><span class="classifier">bool, default=False</span></dt><dd><p>Whether to return the pooled features before the classifier.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>torch.Tensor</dt><dd><p>Logits of shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">num_classes)</span></code>, or pooled features of shape
+<code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">E)</span></code> if <code class="docutils literal notranslate"><span class="pre">pre_logits=True</span></code> or <code class="docutils literal notranslate"><span class="pre">num_classes=0</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nidl.backbones.volume.VisionTransformer3DMoE.forward_intermediates">
+<span class="sig-name descname"><span class="pre">forward_intermediates</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indices</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(-1,)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">norm</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_fmt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'NLC'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">intermediates_only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/1b92dc27/nidl/backbones/volume/vit3d_moe.py#L1009"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.backbones.volume.VisionTransformer3DMoE.forward_intermediates" title="Link to this definition">¶</a></dt>
+<dd><p>Forward pass returning the outputs of some blocks.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>x</strong><span class="classifier">torch.Tensor</span></dt><dd><p>Input volume of shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">C,</span> <span class="pre">H,</span> <span class="pre">W,</span> <span class="pre">D)</span></code>.</p>
+</dd>
+<dt><strong>indices</strong><span class="classifier">sequence of int or int, default=(-1,)</span></dt><dd><p>Indices of the blocks to return. Negative indices are supported.</p>
+</dd>
+<dt><strong>norm</strong><span class="classifier">bool, default=False</span></dt><dd><p>Whether to apply the final normalization to the returned
+outputs.</p>
+</dd>
+<dt><strong>output_fmt</strong><span class="classifier">{“NLC”}, default=”NLC”</span></dt><dd><p>Output format of the returned outputs.</p>
+</dd>
+<dt><strong>intermediates_only</strong><span class="classifier">bool, default=False</span></dt><dd><p>If <code class="docutils literal notranslate"><span class="pre">True</span></code>, return only the outputs of the blocks.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>tuple or list</dt><dd><p><code class="docutils literal notranslate"><span class="pre">(tokens,</span> <span class="pre">intermediates)</span></code> if <code class="docutils literal notranslate"><span class="pre">intermediates_only=False</span></code>,
+otherwise <code class="docutils literal notranslate"><span class="pre">intermediates</span></code>. Each tensor has shape
+<code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">P</span> <span class="pre">+</span> <span class="pre">N,</span> <span class="pre">E)</span></code>, with the prefix tokens.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>If an unsupported output format is requested.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nidl.backbones.volume.VisionTransformer3DMoE.get_classifier">
+<span class="sig-name descname"><span class="pre">get_classifier</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/1b92dc27/nidl/backbones/volume/vit3d_moe.py#L1093"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.backbones.volume.VisionTransformer3DMoE.get_classifier" title="Link to this definition">¶</a></dt>
+<dd><p>Return the classification head.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>nn.Module</dt><dd><p>Classification head.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nidl.backbones.volume.VisionTransformer3DMoE.no_weight_decay">
+<span class="sig-name descname"><span class="pre">no_weight_decay</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/1b92dc27/nidl/backbones/volume/vit3d_moe.py#L1104"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.backbones.volume.VisionTransformer3DMoE.no_weight_decay" title="Link to this definition">¶</a></dt>
+<dd><p>Return the names of the parameters that should not get weight decay.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>set of str</dt><dd><p>Names of the class and register tokens, if any (there is no
+positional embedding parameter).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nidl.backbones.volume.VisionTransformer3DMoE.pool">
+<span class="sig-name descname"><span class="pre">pool</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pool_type</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/1b92dc27/nidl/backbones/volume/vit3d_moe.py#L928"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.backbones.volume.VisionTransformer3DMoE.pool" title="Link to this definition">¶</a></dt>
+<dd><p>Pool the tokens.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>x</strong><span class="classifier">torch.Tensor</span></dt><dd><p>Tokens of shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">P</span> <span class="pre">+</span> <span class="pre">N,</span> <span class="pre">E)</span></code>, as returned by
+<code class="docutils literal notranslate"><span class="pre">forward_features</span></code>.</p>
+</dd>
+<dt><strong>pool_type</strong><span class="classifier">str, optional</span></dt><dd><p>Pooling mode. If <code class="docutils literal notranslate"><span class="pre">None</span></code>, <code class="docutils literal notranslate"><span class="pre">self.global_pool</span></code> is used.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>torch.Tensor</dt><dd><p>Pooled features of shape <code class="docutils literal notranslate"><span class="pre">(B,</span> <span class="pre">E)</span></code>, or the tokens unchanged if
+<code class="docutils literal notranslate"><span class="pre">pool_type</span> <span class="pre">==</span> <span class="pre">&quot;&quot;</span></code>. “avg”, “max” and “avgmax” pool the patch
+tokens only, “cls_token” returns the class token.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="nidl.backbones.volume.VisionTransformer3DMoE.reset_classifier">
+<span class="sig-name descname"><span class="pre">reset_classifier</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">num_classes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">global_pool</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/1b92dc27/nidl/backbones/volume/vit3d_moe.py#L1071"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.backbones.volume.VisionTransformer3DMoE.reset_classifier" title="Link to this definition">¶</a></dt>
+<dd><p>Reset the classification head.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>num_classes</strong><span class="classifier">int</span></dt><dd><p>New number of classes.</p>
+</dd>
+<dt><strong>global_pool</strong><span class="classifier">str, optional</span></dt><dd><p>New global pooling mode.</p>
+</dd>
+</dl>
+</dd>
+</dl>
 </dd></dl>
 
 </dd></dl>
@@ -540,12 +784,12 @@ patch indices are kept, and the output batch is multiplied by
       <footer>
         
         <div class="related-pages">
-          <a class="next-page" href="nidl.backbones.volume.MoEParams.html">
+          <a class="next-page" href="nidl.backbones.volume.densenet121.html">
               <div class="page-info">
                 <div class="context">
                   <span>Next</span>
                 </div>
-                <div class="title">nidl.backbones.volume.MoEParams</div>
+                <div class="title">nidl.backbones.volume.densenet121</div>
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
@@ -598,7 +842,13 @@ patch indices are kept, and the output batch is multiplied by
 <li><a class="reference internal" href="#nidl.backbones.volume.VisionTransformer3DMoE"><code class="docutils literal notranslate"><span class="pre">VisionTransformer3DMoE</span></code></a><ul>
 <li><a class="reference internal" href="#nidl.backbones.volume.VisionTransformer3DMoE.__init__"><code class="docutils literal notranslate"><span class="pre">VisionTransformer3DMoE.__init__</span></code></a></li>
 <li><a class="reference internal" href="#nidl.backbones.volume.VisionTransformer3DMoE.forward"><code class="docutils literal notranslate"><span class="pre">VisionTransformer3DMoE.forward</span></code></a></li>
-<li><a class="reference internal" href="#nidl.backbones.volume.VisionTransformer3DMoE.grid_shape"><code class="docutils literal notranslate"><span class="pre">VisionTransformer3DMoE.grid_shape</span></code></a></li>
+<li><a class="reference internal" href="#nidl.backbones.volume.VisionTransformer3DMoE.forward_features"><code class="docutils literal notranslate"><span class="pre">VisionTransformer3DMoE.forward_features</span></code></a></li>
+<li><a class="reference internal" href="#nidl.backbones.volume.VisionTransformer3DMoE.forward_head"><code class="docutils literal notranslate"><span class="pre">VisionTransformer3DMoE.forward_head</span></code></a></li>
+<li><a class="reference internal" href="#nidl.backbones.volume.VisionTransformer3DMoE.forward_intermediates"><code class="docutils literal notranslate"><span class="pre">VisionTransformer3DMoE.forward_intermediates</span></code></a></li>
+<li><a class="reference internal" href="#nidl.backbones.volume.VisionTransformer3DMoE.get_classifier"><code class="docutils literal notranslate"><span class="pre">VisionTransformer3DMoE.get_classifier</span></code></a></li>
+<li><a class="reference internal" href="#nidl.backbones.volume.VisionTransformer3DMoE.no_weight_decay"><code class="docutils literal notranslate"><span class="pre">VisionTransformer3DMoE.no_weight_decay</span></code></a></li>
+<li><a class="reference internal" href="#nidl.backbones.volume.VisionTransformer3DMoE.pool"><code class="docutils literal notranslate"><span class="pre">VisionTransformer3DMoE.pool</span></code></a></li>
+<li><a class="reference internal" href="#nidl.backbones.volume.VisionTransformer3DMoE.reset_classifier"><code class="docutils literal notranslate"><span class="pre">VisionTransformer3DMoE.reset_classifier</span></code></a></li>
 </ul>
 </li>
 </ul>

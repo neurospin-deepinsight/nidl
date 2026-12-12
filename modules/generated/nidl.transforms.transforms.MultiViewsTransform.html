@@ -288,6 +288,7 @@
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.YAwareContrastiveLearning.html">nidl.estimators.ssl.YAwareContrastiveLearning</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.BarlowTwins.html">nidl.estimators.ssl.BarlowTwins</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.DINO.html">nidl.estimators.ssl.DINO</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.DINOv2.html">nidl.estimators.ssl.DINOv2</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.IJEPA.html">nidl.estimators.ssl.IJEPA</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.NeuroJEPA.html">nidl.estimators.ssl.NeuroJEPA</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.estimators.ssl.CoMM.html">nidl.estimators.ssl.CoMM</a></li>
@@ -304,6 +305,8 @@
 <li class="toctree-l3"><a class="reference internal" href="nidl.losses.YAwareInfoNCE.html">nidl.losses.YAwareInfoNCE</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.losses.BarlowTwinsLoss.html">nidl.losses.BarlowTwinsLoss</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.losses.DINOLoss.html">nidl.losses.DINOLoss</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nidl.losses.IBOTPatchLoss.html">nidl.losses.IBOTPatchLoss</a></li>
+<li class="toctree-l3"><a class="reference internal" href="nidl.losses.KoLeoLoss.html">nidl.losses.KoLeoLoss</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.losses.CoMMLoss.html">nidl.losses.CoMMLoss</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.losses.BetaVAELoss.html">nidl.losses.BetaVAELoss</a></li>
 </ul>
@@ -325,7 +328,6 @@
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.ResNetTruncated.html">nidl.backbones.volume.ResNetTruncated</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.VisionTransformer3D.html">nidl.backbones.volume.VisionTransformer3D</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.VisionTransformer3DMoE.html">nidl.backbones.volume.VisionTransformer3DMoE</a></li>
-<li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.MoEParams.html">nidl.backbones.volume.MoEParams</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.densenet121.html">nidl.backbones.volume.densenet121</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.resnet18_trunc.html">nidl.backbones.volume.resnet18_trunc</a></li>
 <li class="toctree-l3"><a class="reference internal" href="nidl.backbones.volume.resnet50.html">nidl.backbones.volume.resnet50</a></li>
@@ -457,7 +459,7 @@ signature, and not how to use it. Please refer to the
 <h1>nidl.transforms.transforms.MultiViewsTransform<a class="headerlink" href="#nidl-transforms-transforms-multiviewstransform" title="Link to this heading">¶</a></h1>
 <dl class="py class">
 <dt class="sig sig-object py" id="nidl.transforms.transforms.MultiViewsTransform">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">nidl.transforms.transforms.</span></span><span class="sig-name descname"><span class="pre">MultiViewsTransform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">transforms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_views</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/transforms/transforms.py#L333"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.transforms.transforms.MultiViewsTransform" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">nidl.transforms.transforms.</span></span><span class="sig-name descname"><span class="pre">MultiViewsTransform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">transforms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_views</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/1b92dc27/nidl/transforms/transforms.py#L333"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.transforms.transforms.MultiViewsTransform" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <a class="reference internal" href="nidl.transforms.transforms.Transform.html#nidl.transforms.transforms.Transform" title="nidl.transforms.transforms.Transform"><code class="xref py py-class docutils literal notranslate"><span class="pre">Transform</span></code></a></p>
 <p>Multi-views transformation.</p>
 <p>It generates several “views” of the same input data, i.e. it applies
@@ -493,12 +495,12 @@ otherwise.</p>
 elsewhere.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="nidl.transforms.transforms.MultiViewsTransform.__init__">
-<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">transforms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_views</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/transforms/transforms.py#L367"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.transforms.transforms.MultiViewsTransform.__init__" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">__init__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">transforms</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_views</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/1b92dc27/nidl/transforms/transforms.py#L367"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.transforms.transforms.MultiViewsTransform.__init__" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="nidl.transforms.transforms.MultiViewsTransform.apply_transform">
-<span class="sig-name descname"><span class="pre">apply_transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/transforms/transforms.py#L418"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.transforms.transforms.MultiViewsTransform.apply_transform" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">apply_transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/1b92dc27/nidl/transforms/transforms.py#L418"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.transforms.transforms.MultiViewsTransform.apply_transform" title="Link to this definition">¶</a></dt>
 <dd><p>Apply the transformation on the data parsed by <a class="reference internal" href="#nidl.transforms.transforms.MultiViewsTransform.parse_data" title="nidl.transforms.transforms.MultiViewsTransform.parse_data"><code class="xref py py-meth docutils literal notranslate"><span class="pre">parse_data</span></code></a>.
 This should be implemented in all subclasses.</p>
 <dl class="field-list simple">
@@ -523,7 +525,7 @@ This should be implemented in all subclasses.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="nidl.transforms.transforms.MultiViewsTransform.parse_data">
-<span class="sig-name descname"><span class="pre">parse_data</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/b86e8718/nidl/transforms/transforms.py#L397"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.transforms.transforms.MultiViewsTransform.parse_data" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">parse_data</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/neurospin-deepinsight/nidl/blob/1b92dc27/nidl/transforms/transforms.py#L397"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#nidl.transforms.transforms.MultiViewsTransform.parse_data" title="Link to this definition">¶</a></dt>
 <dd><p>Data are not parsed here.</p>
 </dd></dl>
 

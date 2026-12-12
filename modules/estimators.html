@@ -290,6 +290,7 @@
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.estimators.ssl.YAwareContrastiveLearning.html">nidl.estimators.ssl.YAwareContrastiveLearning</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.estimators.ssl.BarlowTwins.html">nidl.estimators.ssl.BarlowTwins</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.estimators.ssl.DINO.html">nidl.estimators.ssl.DINO</a></li>
+<li class="toctree-l3"><a class="reference internal" href="generated/nidl.estimators.ssl.DINOv2.html">nidl.estimators.ssl.DINOv2</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.estimators.ssl.IJEPA.html">nidl.estimators.ssl.IJEPA</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.estimators.ssl.NeuroJEPA.html">nidl.estimators.ssl.NeuroJEPA</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.estimators.ssl.CoMM.html">nidl.estimators.ssl.CoMM</a></li>
@@ -306,6 +307,8 @@
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.losses.YAwareInfoNCE.html">nidl.losses.YAwareInfoNCE</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.losses.BarlowTwinsLoss.html">nidl.losses.BarlowTwinsLoss</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.losses.DINOLoss.html">nidl.losses.DINOLoss</a></li>
+<li class="toctree-l3"><a class="reference internal" href="generated/nidl.losses.IBOTPatchLoss.html">nidl.losses.IBOTPatchLoss</a></li>
+<li class="toctree-l3"><a class="reference internal" href="generated/nidl.losses.KoLeoLoss.html">nidl.losses.KoLeoLoss</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.losses.CoMMLoss.html">nidl.losses.CoMMLoss</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.losses.BetaVAELoss.html">nidl.losses.BetaVAELoss</a></li>
 </ul>
@@ -327,7 +330,6 @@
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.backbones.volume.ResNetTruncated.html">nidl.backbones.volume.ResNetTruncated</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.backbones.volume.VisionTransformer3D.html">nidl.backbones.volume.VisionTransformer3D</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.backbones.volume.VisionTransformer3DMoE.html">nidl.backbones.volume.VisionTransformer3DMoE</a></li>
-<li class="toctree-l3"><a class="reference internal" href="generated/nidl.backbones.volume.MoEParams.html">nidl.backbones.volume.MoEParams</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.backbones.volume.densenet121.html">nidl.backbones.volume.densenet121</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.backbones.volume.resnet18_trunc.html">nidl.backbones.volume.resnet18_trunc</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.backbones.volume.resnet50.html">nidl.backbones.volume.resnet50</a></li>
@@ -579,11 +581,14 @@ the <a class="reference internal" href="generated/nidl.estimators.BaseEstimator.
 <tr class="row-odd"><td><p><a class="reference internal" href="generated/nidl.estimators.ssl.DINO.html#nidl.estimators.ssl.DINO" title="nidl.estimators.ssl.DINO"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DINO</span></code></a>(encoder[, encoder_kwargs, ...])</p></td>
 <td><p>DINO <a class="reference internal" href="generated/nidl.estimators.ssl.DINO.html#rf531b9701544-1" id="id5"><span>[Rf531b9701544-1]</span></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="generated/nidl.estimators.ssl.IJEPA.html#nidl.estimators.ssl.IJEPA" title="nidl.estimators.ssl.IJEPA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">IJEPA</span></code></a>(encoder[, dim, context_block_scale, ...])</p></td>
-<td><p>Implementation of I-JEPA <a class="reference internal" href="generated/nidl.estimators.ssl.IJEPA.html#re5620117445e-1" id="id6"><span>[Re5620117445e-1]</span></a>.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/nidl.estimators.ssl.DINOv2.html#nidl.estimators.ssl.DINOv2" title="nidl.estimators.ssl.DINOv2"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DINOv2</span></code></a>(encoder[, encoder_kwargs, ...])</p></td>
+<td><p>DINOv2 <a class="reference internal" href="generated/nidl.estimators.ssl.DINOv2.html#raae7aaf2c572-1" id="id6"><span>[Raae7aaf2c572-1]</span></a>, adapted to 3D volumes as in 3DINO <a class="reference internal" href="generated/nidl.estimators.ssl.DINOv2.html#raae7aaf2c572-2" id="id7"><span>[Raae7aaf2c572-2]</span></a>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="generated/nidl.estimators.ssl.NeuroJEPA.html#nidl.estimators.ssl.NeuroJEPA" title="nidl.estimators.ssl.NeuroJEPA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NeuroJEPA</span></code></a>(encoder[, mask_scale_configs, ...])</p></td>
-<td><p>Implementation of Neuro-JEPA <a class="reference internal" href="generated/nidl.estimators.ssl.NeuroJEPA.html#r523d24230123-1" id="id7"><span>[R523d24230123-1]</span></a>.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/nidl.estimators.ssl.IJEPA.html#nidl.estimators.ssl.IJEPA" title="nidl.estimators.ssl.IJEPA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">IJEPA</span></code></a>(encoder[, dim, context_block_scale, ...])</p></td>
+<td><p>Implementation of I-JEPA <a class="reference internal" href="generated/nidl.estimators.ssl.IJEPA.html#re5620117445e-1" id="id8"><span>[Re5620117445e-1]</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/nidl.estimators.ssl.NeuroJEPA.html#nidl.estimators.ssl.NeuroJEPA" title="nidl.estimators.ssl.NeuroJEPA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NeuroJEPA</span></code></a>(encoder[, mask_scale_configs, ...])</p></td>
+<td><p>Implementation of Neuro-JEPA <a class="reference internal" href="generated/nidl.estimators.ssl.NeuroJEPA.html#r523d24230123-1" id="id9"><span>[R523d24230123-1]</span></a>.</p></td>
 </tr>
 </tbody>
 </table>
@@ -598,6 +603,7 @@ the <a class="reference internal" href="generated/nidl.estimators.BaseEstimator.
   BaseEstimator &lt;|-- NeuroJEPA
   BaseEstimator &lt;|-- SimCLR
   BaseEstimator &lt;|-- YAwareContrastiveLearning
+  DINO &lt;|-- DINOv2
   TransformerMixin &lt;|-- BarlowTwins
   TransformerMixin &lt;|-- CoMM
   TransformerMixin &lt;|-- DCL
@@ -618,7 +624,7 @@ built with <a class="reference internal" href="generated/nidl.utils.data_parsing
 <table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="generated/nidl.estimators.ssl.CoMM.html#nidl.estimators.ssl.CoMM" title="nidl.estimators.ssl.CoMM"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CoMM</span></code></a>(encoder, num_modalities[, ...])</p></td>
-<td><p>CoMM <a class="reference internal" href="generated/nidl.estimators.ssl.CoMM.html#r5f672cba52ed-1" id="id8"><span>[R5f672cba52ed-1]</span></a>, with missing modalities.</p></td>
+<td><p>CoMM <a class="reference internal" href="generated/nidl.estimators.ssl.CoMM.html#r5f672cba52ed-1" id="id10"><span>[R5f672cba52ed-1]</span></a>, with missing modalities.</p></td>
 </tr>
 </tbody>
 </table>
@@ -651,13 +657,13 @@ learned by an embedding estimator.</p>
 <section id="autoencoders">
 <h2>Autoencoders<a class="headerlink" href="#autoencoders" title="Link to this heading">¶</a></h2>
 <p>Autoencoder estimators and losses.</p>
-<section id="id9">
-<h3>Embedding estimators<a class="headerlink" href="#id9" title="Link to this heading">¶</a></h3>
+<section id="id11">
+<h3>Embedding estimators<a class="headerlink" href="#id11" title="Link to this heading">¶</a></h3>
 <div class="table-wrapper autosummary longtable docutils container">
 <table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="generated/nidl.estimators.autoencoders.VAE.html#nidl.estimators.autoencoders.VAE" title="nidl.estimators.autoencoders.VAE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VAE</span></code></a>(encoder, decoder, encoder_out_dim, ...)</p></td>
-<td><p>Variational Auto-Encoder (VAE) <a class="reference internal" href="generated/nidl.estimators.autoencoders.VAE.html#rfc808ee91d8e-1" id="id10"><span>[Rfc808ee91d8e-1]</span></a> <a class="reference internal" href="generated/nidl.estimators.autoencoders.VAE.html#rfc808ee91d8e-2" id="id11"><span>[Rfc808ee91d8e-2]</span></a>.</p></td>
+<td><p>Variational Auto-Encoder (VAE) <a class="reference internal" href="generated/nidl.estimators.autoencoders.VAE.html#rfc808ee91d8e-1" id="id12"><span>[Rfc808ee91d8e-1]</span></a> <a class="reference internal" href="generated/nidl.estimators.autoencoders.VAE.html#rfc808ee91d8e-2" id="id13"><span>[Rfc808ee91d8e-2]</span></a>.</p></td>
 </tr>
 </tbody>
 </table>
@@ -760,7 +766,7 @@ learned by an embedding estimator.</p>
 </li>
 <li><a class="reference internal" href="#probing-estimators">Probing estimators</a></li>
 <li><a class="reference internal" href="#autoencoders">Autoencoders</a><ul>
-<li><a class="reference internal" href="#id9">Embedding estimators</a></li>
+<li><a class="reference internal" href="#id11">Embedding estimators</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#dummy-estimator">Dummy estimator</a></li>

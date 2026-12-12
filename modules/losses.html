@@ -290,6 +290,7 @@
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.estimators.ssl.YAwareContrastiveLearning.html">nidl.estimators.ssl.YAwareContrastiveLearning</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.estimators.ssl.BarlowTwins.html">nidl.estimators.ssl.BarlowTwins</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.estimators.ssl.DINO.html">nidl.estimators.ssl.DINO</a></li>
+<li class="toctree-l3"><a class="reference internal" href="generated/nidl.estimators.ssl.DINOv2.html">nidl.estimators.ssl.DINOv2</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.estimators.ssl.IJEPA.html">nidl.estimators.ssl.IJEPA</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.estimators.ssl.NeuroJEPA.html">nidl.estimators.ssl.NeuroJEPA</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.estimators.ssl.CoMM.html">nidl.estimators.ssl.CoMM</a></li>
@@ -306,6 +307,8 @@
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.losses.YAwareInfoNCE.html">nidl.losses.YAwareInfoNCE</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.losses.BarlowTwinsLoss.html">nidl.losses.BarlowTwinsLoss</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.losses.DINOLoss.html">nidl.losses.DINOLoss</a></li>
+<li class="toctree-l3"><a class="reference internal" href="generated/nidl.losses.IBOTPatchLoss.html">nidl.losses.IBOTPatchLoss</a></li>
+<li class="toctree-l3"><a class="reference internal" href="generated/nidl.losses.KoLeoLoss.html">nidl.losses.KoLeoLoss</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.losses.CoMMLoss.html">nidl.losses.CoMMLoss</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.losses.BetaVAELoss.html">nidl.losses.BetaVAELoss</a></li>
 </ul>
@@ -327,7 +330,6 @@
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.backbones.volume.ResNetTruncated.html">nidl.backbones.volume.ResNetTruncated</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.backbones.volume.VisionTransformer3D.html">nidl.backbones.volume.VisionTransformer3D</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.backbones.volume.VisionTransformer3DMoE.html">nidl.backbones.volume.VisionTransformer3DMoE</a></li>
-<li class="toctree-l3"><a class="reference internal" href="generated/nidl.backbones.volume.MoEParams.html">nidl.backbones.volume.MoEParams</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.backbones.volume.densenet121.html">nidl.backbones.volume.densenet121</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.backbones.volume.resnet18_trunc.html">nidl.backbones.volume.resnet18_trunc</a></li>
 <li class="toctree-l3"><a class="reference internal" href="generated/nidl.backbones.volume.resnet50.html">nidl.backbones.volume.resnet50</a></li>
@@ -454,7 +456,7 @@
 <p>Common losses.</p>
 <section id="introduction">
 <h2>Introduction<a class="headerlink" href="#introduction" title="Link to this heading">¶</a></h2>
-<p>A loss is a <a class="reference external" href="https://docs.pytorch.org/docs/main/generated/torch.nn.Module.html#torch.nn.Module" title="(in PyTorch main (2.17.0a0+git2f14b60 ))"><code class="xref py py-class docutils literal notranslate"><span class="pre">torch.nn.Module</span></code></a> (or a plain callable) implementing the
+<p>A loss is a <a class="reference external" href="https://docs.pytorch.org/docs/main/generated/torch.nn.Module.html#torch.nn.Module" title="(in PyTorch main (2.17.0a0+git42170e0 ))"><code class="xref py py-class docutils literal notranslate"><span class="pre">torch.nn.Module</span></code></a> (or a plain callable) implementing the
 objective function optimized during the <code class="docutils literal notranslate"><span class="pre">training_step</span></code> of an estimator.
 Losses are decoupled from the estimators that use them so that they can be
 reused, benchmarked or swapped independently.</p>
@@ -484,8 +486,14 @@ reused, benchmarked or swapped independently.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="generated/nidl.losses.DINOLoss.html#nidl.losses.DINOLoss" title="nidl.losses.DINOLoss"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DINOLoss</span></code></a>([output_dim, warmup_teacher_temp, ...])</p></td>
 <td><p>Implementation of the DINO loss <a class="reference internal" href="generated/nidl.losses.DINOLoss.html#re2e7efabd714-1" id="id6"><span>[Re2e7efabd714-1]</span></a>.</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="generated/nidl.losses.IBOTPatchLoss.html#nidl.losses.IBOTPatchLoss" title="nidl.losses.IBOTPatchLoss"><code class="xref py py-obj docutils literal notranslate"><span class="pre">IBOTPatchLoss</span></code></a>([output_dim, ...])</p></td>
+<td><p>iBOT masked-patch loss <a class="reference internal" href="generated/nidl.losses.IBOTPatchLoss.html#r6763145205e1-1" id="id7"><span>[R6763145205e1-1]</span></a>, as in DINOv2 <a class="reference internal" href="generated/nidl.losses.IBOTPatchLoss.html#r6763145205e1-2" id="id8"><span>[R6763145205e1-2]</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="generated/nidl.losses.KoLeoLoss.html#nidl.losses.KoLeoLoss" title="nidl.losses.KoLeoLoss"><code class="xref py py-obj docutils literal notranslate"><span class="pre">KoLeoLoss</span></code></a>([eps])</p></td>
+<td><p>KoLeo regularizer <a class="reference internal" href="generated/nidl.losses.KoLeoLoss.html#r13adf3747fbd-1" id="id9"><span>[R13adf3747fbd-1]</span></a>, as in DINOv2 <a class="reference internal" href="generated/nidl.losses.KoLeoLoss.html#r13adf3747fbd-2" id="id10"><span>[R13adf3747fbd-2]</span></a>.</p></td>
+</tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="generated/nidl.losses.CoMMLoss.html#nidl.losses.CoMMLoss" title="nidl.losses.CoMMLoss"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CoMMLoss</span></code></a>([temperature, weights])</p></td>
-<td><p>CoMM loss <a class="reference internal" href="generated/nidl.losses.CoMMLoss.html#r1cb33235aa09-1" id="id7"><span>[R1cb33235aa09-1]</span></a>, multimodal InfoNCE with missing modalities.</p></td>
+<td><p>CoMM loss <a class="reference internal" href="generated/nidl.losses.CoMMLoss.html#r1cb33235aa09-1" id="id11"><span>[R1cb33235aa09-1]</span></a>, multimodal InfoNCE with missing modalities.</p></td>
 </tr>
 </tbody>
 </table>
@@ -498,7 +506,7 @@ reused, benchmarked or swapped independently.</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="generated/nidl.losses.BetaVAELoss.html#nidl.losses.BetaVAELoss" title="nidl.losses.BetaVAELoss"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BetaVAELoss</span></code></a>([beta, default_dist])</p></td>
-<td><p>Compute the Beta-VAE loss <a class="reference internal" href="generated/nidl.losses.BetaVAELoss.html#rd208eb1f92d3-1" id="id8"><span>[Rd208eb1f92d3-1]</span></a>.</p></td>
+<td><p>Compute the Beta-VAE loss <a class="reference internal" href="generated/nidl.losses.BetaVAELoss.html#rd208eb1f92d3-1" id="id12"><span>[Rd208eb1f92d3-1]</span></a>.</p></td>
 </tr>
 </tbody>
 </table>
