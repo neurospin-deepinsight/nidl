@@ -40,9 +40,9 @@ NEW
   :class:`~nidl.transforms.volume.augmentation.RandomFlip`.
 - :bdg-dark:`Code` Load pretrained estimators and transforms from the
   Hugging Face Hub with ``from_pretrained``, from the parameters given to
-  their constructor, written in a ``config.yaml`` and a
-  ``preprocessor_config.yaml``, and published
-  weights for :class:`~nidl.estimators.ssl.NeuroJEPA`,
+  their constructor, written as `Hydra <https://hydra.cc>`_ configurations in
+  a ``config.yaml`` and a ``preprocessor_config.yaml``, and published weights
+  for :class:`~nidl.estimators.ssl.NeuroJEPA`,
   :class:`~nidl.estimators.ssl.DINOv2` (3DINO),
   :class:`~nidl.estimators.ssl.YAwareContrastiveLearning` and
   :class:`~nidl.estimators.ssl.SimCLR` (BrainIAC, Neuro-SimCLR) -

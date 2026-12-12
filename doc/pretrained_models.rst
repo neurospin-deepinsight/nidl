@@ -91,7 +91,8 @@ Add a model
 A pretrained model is a folder, or a Hugging Face repository, holding a
 ``config.yaml`` file with the parameters given to the constructor of the
 estimator, a ``model.safetensors`` file with its weights and a
-``preprocessor_config.yaml`` file describing its preprocessing. See
+``preprocessor_config.yaml`` file describing its preprocessing. Both are
+`Hydra <https://hydra.cc>`_ configurations. See
 :class:`~nidl.estimators.BaseEstimator` and :mod:`nidl.utils.hub` for the
 details of the format. A local folder is loaded like a repository, with
 ``SimCLR.from_pretrained("path/to/folder")``.

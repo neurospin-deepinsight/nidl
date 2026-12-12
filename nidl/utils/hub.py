@@ -19,10 +19,10 @@ loaded with the `from_pretrained` method of its class:
   <nidl.utils.hub.HubMixin.from_pretrained>`, from
   ``preprocessor_config.yaml``.
 
-A configuration file holds the version of nidl that wrote it, and, under a
-key depending on the kind of object (``estimator`` or ``transform``), the
-parameters given to the constructor of the object, with a ``_target_`` key
-giving the import path of its class:
+A configuration file is a `Hydra <https://hydra.cc>`_ configuration. It holds
+the version of nidl that wrote it and, under a key depending on the kind of
+object (``estimator`` or ``transform``), the class of the object and the
+parameters of its constructor:
 
 .. code-block:: yaml
 
@@ -38,10 +38,8 @@ giving the import path of its class:
       proj_input_dim: 512
       temperature: 0.1
 
-A dictionary with a ``_target_`` key is built by calling its class with the
-other keys; a class given as a parameter is written as in the
-`instantiate <https://hydra.cc/docs/advanced/instantiate_objects/overview/>`_
-function of Hydra, which is not needed to read it.
+The object is built by `hydra.utils.instantiate
+<https://hydra.cc/docs/advanced/instantiate_objects/overview/>`_.
 
 Configurations are downloaded from the Hub and are not trusted: they can only
 build the estimators, transforms, modules (:class:`torch.nn.Module`) and
@@ -52,14 +50,15 @@ anything is built.
 
 import dataclasses
 import importlib
-import inspect
 import warnings
 from pathlib import Path
 from typing import Any, ClassVar, Optional, Union
 
 import pytorch_lightning as pl
 import torch
-import yaml
+from hydra.utils import get_class
+from hydra.utils import instantiate as hydra_instantiate
+from omegaconf import OmegaConf
 from pytorch_lightning.utilities.rank_zero import rank_zero_info
 
 from ..info import __version__
@@ -74,7 +73,7 @@ BUILD_PREFIX = "nidl."
 #: Prefixes of the classes that a configuration can give as parameters.
 CLASS_PREFIXES = ("nidl.", "torch.nn.", "torch.optim.")
 
-#: Target of a class given as a parameter, as in Hydra.
+#: Target of a class given as a parameter.
 GET_CLASS = "hydra.utils.get_class"
 
 
@@ -171,8 +170,8 @@ class HubMixin:
         config_file = fetch_file(
             repo_id, cls.CONFIG_NAME, revision=revision, **fetch_kwargs
         )
-        with open(config_file, encoding="utf-8") as f:
-            config = yaml.safe_load(f)
+        hydra_config = OmegaConf.load(config_file)
+        config = OmegaConf.to_container(hydra_config)
         node = config.get(cls.CONFIG_KEY) if isinstance(config, dict) else None
         if not isinstance(node, dict) or "_target_" not in node:
             raise ValueError(
@@ -180,8 +179,11 @@ class HubMixin:
                 f"{cls.CONFIG_NAME} has no '{cls.CONFIG_KEY}' entry."
             )
         _check_version(config.get(VERSION_KEY), repo_id)
+        node = OmegaConf.to_container(
+            hydra_config[cls.CONFIG_KEY], resolve=True
+        )
         check_config(node)
-        target = _resolve(node["_target_"])
+        target = get_class(node["_target_"])
         if not issubclass(target, cls):
             hint = (
                 f": use {target.__name__}.from_pretrained instead"
@@ -218,64 +220,55 @@ def check_config(config: Any) -> None:
     Parameters
     ----------
     config : object
-        A configuration, or any value of a configuration.
+        A configuration, or any value of a configuration, whose
+        interpolations are resolved.
 
     Raises
     ------
     ValueError
         If the configuration builds, or gives as a parameter, a class that
-        is not allowed, or uses a special key other than ``_target_``.
+        is not allowed, or has an unresolved interpolation.
     """
     if isinstance(config, list):
         for value in config:
             check_config(value)
-        return
+    if isinstance(config, str) and "${" in config:
+        # Hydra would resolve it after this check.
+        raise ValueError(f"Unresolved interpolation in '{config}'.")
     if not isinstance(config, dict):
         return
-    if any(not isinstance(key, str) for key in config):
-        raise ValueError("The keys of a configuration must be strings.")
-    special = sorted(
-        key for key in config if key.startswith("_") and key != "_target_"
-    )
-    if special:
-        raise ValueError(
-            f"Special keys {special} are not allowed in a configuration."
-        )
     target = config.get("_target_")
-    if target is None:
-        pass
-    elif not isinstance(target, str):
-        raise ValueError(f"Invalid target {target!r}.")
-    elif target == GET_CLASS:
-        path = config.get("path")
-        if set(config) != {"_target_", "path"} or not isinstance(path, str):
+    if target == GET_CLASS:
+        # The exact keys are needed: "_args_" could also give the path.
+        if set(config) != {"_target_", "path"} or not _is_allowed_class(
+            config["path"], CLASS_PREFIXES
+        ):
             raise ValueError(
-                f"A class is given as {{'_target_': '{GET_CLASS}', 'path': "
-                f"...}}, got {config}."
+                f"{config} cannot be given as a parameter: only the classes "
+                f"of {', '.join(p[:-1] for p in CLASS_PREFIXES)} are "
+                "allowed, given by their 'path'."
             )
-        if not _is_allowed_class(path, CLASS_PREFIXES):
-            raise ValueError(
-                f"Class '{path}' cannot be given as a parameter: only the "
-                f"classes of {', '.join(p[:-1] for p in CLASS_PREFIXES)} are "
-                "allowed."
-            )
-    elif not _is_allowed_class(target, (BUILD_PREFIX,), buildable=True):
+    elif "_target_" in config and not _is_allowed_class(
+        target, (BUILD_PREFIX,), buildable=True
+    ):
         raise ValueError(
             f"'{target}' cannot be built from a configuration: only the "
             "estimators, transforms, modules and dataclasses of nidl are "
             "allowed."
         )
-    for key, value in config.items():
-        if key != "_target_":
-            check_config(value)
+    for value in config.values():
+        check_config(value)
 
 
 def instantiate(config: dict[str, Any], **kwargs: Any) -> Any:
-    """Build an object from its configuration.
+    """Build an object from its configuration, with Hydra.
 
-    The configuration is checked with :func:`check_config`, then its
-    parameters are built recursively and given, with `kwargs`, to the class
-    of the object.
+    Same as `hydra.utils.instantiate`, except that:
+
+    - the configuration is first checked with :func:`check_config`;
+    - `kwargs` are given as is to the class of the object: they replace the
+      parameters of the configuration, whereas Hydra merges dictionaries and
+      converts dataclasses.
 
     Parameters
     ----------
@@ -283,7 +276,7 @@ def instantiate(config: dict[str, Any], **kwargs: Any) -> Any:
         The configuration, a dictionary with a ``_target_`` key.
     **kwargs : dict
         Parameters of the object overriding, or completing, the ones of the
-        configuration. They are given as is: they can be any Python object.
+        configuration. They can be any Python object.
 
     Returns
     -------
@@ -294,8 +287,7 @@ def instantiate(config: dict[str, Any], **kwargs: Any) -> Any:
     ------
     ValueError
         If the configuration builds a class that is not allowed (see
-        :func:`check_config`), or if a parameter without default value is
-        neither in the configuration nor in `kwargs`.
+        :func:`check_config`).
 
     Examples
     --------
@@ -307,54 +299,13 @@ def instantiate(config: dict[str, Any], **kwargs: Any) -> Any:
     >>> type(transform).__name__
     'ZNormalization'
     """
-    if not isinstance(config, dict) or "_target_" not in config:
-        raise ValueError("A configuration is a dictionary with a '_target_'.")
     check_config(config)
-    target = _resolve(config["_target_"])
-    params = {
-        key: _build(value)
-        for key, value in config.items()
-        if key != "_target_"
-    }
-    params.update(kwargs)
-    parameters = list(inspect.signature(target.__init__).parameters.items())
-    missing = [
-        name
-        for name, parameter in parameters[1:]  # self
-        if parameter.default is inspect.Parameter.empty
-        and parameter.kind
-        in (
-            inspect.Parameter.POSITIONAL_OR_KEYWORD,
-            inspect.Parameter.KEYWORD_ONLY,
-        )
-        and name not in params
-    ]
-    if missing:
-        raise ValueError(
-            f"{target.__name__} needs the parameters {missing}, which are not "
-            "in its configuration: give them as keyword arguments."
-        )
-    return target(**params)
-
-
-def _build(value: Any) -> Any:
-    """Build the objects of a checked configuration value."""
-    if isinstance(value, list):
-        return [_build(item) for item in value]
-    if not isinstance(value, dict):
-        return value
-    target = value.get("_target_")
-    if target == GET_CLASS:
-        return _resolve(value["path"])
-    params = {key: _build(item) for key, item in value.items()}
-    if target is None:
-        return params
-    del params["_target_"]
-    return _resolve(target)(**params)
+    build = hydra_instantiate(config, _partial_=True, _convert_="all")
+    return build(**kwargs)
 
 
 def _is_allowed_class(
-    path: str, prefixes: tuple[str, ...], buildable: bool = False
+    path: Any, prefixes: tuple[str, ...], buildable: bool = False
 ) -> bool:
     """Whether `path` names a class defined in a module of `prefixes`.
 
@@ -363,39 +314,18 @@ def _is_allowed_class(
     buildable class must be an estimator, a transform, a module or a
     dataclass.
     """
-    if not path.startswith(prefixes):
+    if not isinstance(path, str) or not path.startswith(prefixes):
         return False
     try:
-        cls = _resolve(path)
-    except ValueError:
+        cls = get_class(path)
+    except (ImportError, ValueError):
         return False
-    if not isinstance(cls, type) or not f"{cls.__module__}.".startswith(
-        prefixes
-    ):
+    if not f"{cls.__module__}.".startswith(prefixes):
         return False
     return not buildable or (
         issubclass(cls, (HubMixin, torch.nn.Module))
         or dataclasses.is_dataclass(cls)
     )
-
-
-def _resolve(path: str) -> Any:
-    """Import an object from its import path, such as ``pkg.module.Class``."""
-    module_name, _, name = path.rpartition(".")
-    while module_name:
-        try:
-            obj = importlib.import_module(module_name)
-        except ImportError:
-            module_name, _, parent = module_name.rpartition(".")
-            name = f"{parent}.{name}"
-            continue
-        try:
-            for attribute in name.split("."):
-                obj = getattr(obj, attribute)
-        except AttributeError:
-            break
-        return obj
-    raise ValueError(f"Cannot import '{path}'.")
 
 
 def _check_version(version: Optional[str], repo_id: Union[str, Path]) -> None:
@@ -563,7 +493,6 @@ class Weights:
         model.load_state_dict(state_dict, strict=strict)
 
 
-
 def fetch_file(
     repo_id: Union[str, Path],
     filename: Union[str, Path],
@@ -658,8 +587,6 @@ def load_safetensors(path: Union[str, Path]) -> dict[str, torch.Tensor]:
     """
     safetensors_torch = _import_hub_dependency("safetensors.torch")
     return safetensors_torch.load_file(str(path), device="cpu")
-
-
 
 
 def _import_hub_dependency(module_name: str):

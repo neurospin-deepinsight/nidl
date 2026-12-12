@@ -202,7 +202,7 @@
       "pretraining": "DINOv2 adapted to 3D (3DINO) on about 100,000 3D medical images of more than 10 organs",
       "input": "3D medical image of any modality, resized to 112 x 112 x 112",
       "preprocessing": "ThreeDINOPreprocessing",
-      "fidelity": "Features match the official code (random weights, float32 precision), preprocessing identical to the official one (MONAI).",
+      "fidelity": "Features match the official code (differences below 1e-5, checked on 4 OpenBHB images), preprocessing identical to the official one (MONAI).",
       "license": "CC-BY-NC-ND 4.0 (non-commercial, no derivatives)",
       "gated": true,
       "weights": "https://huggingface.co/AICONSlab/3DINO-ViT",
@@ -215,7 +215,9 @@
         "modality": "quasiraw",
         "kwargs": {
           "input_orientation": "LAS"
-        }
+        },
+        "mae": 5.31,
+        "r2": 0.652
       }
     }
   ]

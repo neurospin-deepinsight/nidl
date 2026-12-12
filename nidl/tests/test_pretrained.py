@@ -409,9 +409,18 @@ class TestInstantiate(unittest.TestCase):
         model = instantiate(_tiny_simclr(), proj_output_dim=6)
         self.assertEqual(model.projection_head.layers[-1].out_features, 6)
 
+    def test_overrides_are_given_as_is(self):
+        config = {
+            "_target_": "nidl.transforms.volume.preprocessing.CropOrPad",
+            "target_shape": [8, 8, 8],
+        }
+        shape = (4, 4, 4)
+        self.assertIs(instantiate(config, target_shape=shape).target_shape,
+                      shape)
+
     def test_missing_parameters(self):
         config = PUBLISHED["neuro-jepa-vit-b"]["preprocessing"]
-        with self.assertRaisesRegex(ValueError, "input_orientation"):
+        with self.assertRaisesRegex(TypeError, "input_orientation"):
             instantiate(config)
         transform = instantiate(config, input_orientation="RAS")
         self.assertEqual(transform.input_orientation, "RAS")
@@ -436,10 +445,13 @@ class TestInstantiate(unittest.TestCase):
             {"_target_": "nidl.transforms.Identity",
              "p": {"_target_": "builtins.eval", "source": "1"}},
             {"_target_": 1},
+            {"_target_": "hydra.utils.get_class",
+             "path": "torch.nn.Linear", "_args_": ["subprocess.Popen"]},
+            {"_target_": "hydra.utils.get_class",
+             "_args_": ["subprocess.Popen"]},
+            # Resolved by Hydra, after the check.
             {"_target_": "nidl.transforms.volume.preprocessing.CropOrPad",
-             "target_shape": 8, "_partial_": True},
-            {"_target_": "nidl.transforms.volume.preprocessing.CropOrPad",
-             "target_shape": 8, "_args_": [1]},
+             "target_shape": "${oc.create:{_target_: os.getcwd}}"},
         ):
             with self.subTest(config), self.assertRaises(ValueError):
                 check_config(config)
@@ -463,6 +475,23 @@ class TestInstantiate(unittest.TestCase):
 
 
 class TestEstimatorFromPretrained(_TmpDir):
+    def test_interpolations(self):
+        _write_model(self.directory, _tiny_simclr())
+        config = yaml.safe_load((self.directory / "config.yaml").read_text())
+        config["dim"] = 12
+        config["estimator"]["proj_input_dim"] = "${dim}"
+        _write_yaml(self.directory / "config.yaml", config)
+        model = SimCLR.from_pretrained(self.directory, accelerator="cpu")
+        self.assertEqual(model.projection_head.layers[0].in_features, 12)
+        for value in (
+            "${oc.create:{_target_: os.getcwd}}",
+            "\\${oc.create:{_target_: os.getcwd}}",
+        ):
+            config["estimator"]["temperature"] = value
+            _write_yaml(self.directory / "config.yaml", config)
+            with self.subTest(value), self.assertRaises(ValueError):
+                SimCLR.from_pretrained(self.directory, accelerator="cpu")
+
     def test_load(self):
         model = _write_model(self.directory, _tiny_simclr())
         loaded = SimCLR.from_pretrained(self.directory, accelerator="cpu")
@@ -813,7 +842,7 @@ class TestTransformFromPretrained(_TmpDir):
         ):
             with self.subTest(cls):
                 _write_transform(self.directory, config["preprocessing"])
-                with self.assertRaisesRegex(ValueError, "input_orientation"):
+                with self.assertRaisesRegex(TypeError, "input_orientation"):
                     Transform.from_pretrained(self.directory)
                 loaded = Transform.from_pretrained(
                     self.directory, input_orientation="LAS"
