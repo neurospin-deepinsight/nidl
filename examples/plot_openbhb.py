@@ -29,6 +29,7 @@ import nibabel
 import numpy as np
 import pandas as pd
 import seaborn as sns
+from huggingface_hub import hf_hub_download
 from nilearn import datasets, plotting
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
@@ -191,9 +192,13 @@ plotting.plot_stat_map(
 
 def map_freesurfer_destrieux_data(roi_values, labels, hemi="left"):
     # Load Destrieux atlas
-    fsaverage = datasets.fetch_atlas_surf_destrieux(verbose=0)
-    fs_labels = list(fsaverage["labels"])
-    map_hemi = fsaverage[f"map_{hemi}"]
+    annot_file = hf_hub_download(
+        repo_id="nidl-neurospin/brain-atlases",
+        filename=f"surface/destrieux/fsaverage5/{hemi}.aparc.a2009s.annot",
+        repo_type="dataset",
+    )
+    map_hemi, _, names = nibabel.freesurfer.read_annot(annot_file)
+    fs_labels = [name.decode("utf-8") for name in names]
 
     # Map ROI values to vertex-wise data using the labels
     idx_mapping = {name: fs_labels.index(name) for name in labels}
