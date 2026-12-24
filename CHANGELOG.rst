@@ -15,6 +15,8 @@ HIGHLIGHTS
 NEW
 ---
 
+- :bdg-dark:`Code` Volumetric masked autoencoder -
+  :class:`~nidl.estimators.ssl.MAE`.
 - :bdg-dark:`Code` Two new SSL estimatores -
   :class:`~nidl.estimators.ssl.SimCLR`,
   :class:`~nidl.estimators.ssl.YAwareContrastiveLearning`.
