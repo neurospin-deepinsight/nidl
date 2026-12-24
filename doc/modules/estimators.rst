@@ -132,6 +132,7 @@ Embedding estimators
     DINO
     DINOv2
     IJEPA
+    MAE
     NeuroJEPA
 
 .. autoclasstree:: nidl.estimators.ssl
