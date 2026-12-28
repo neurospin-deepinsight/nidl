@@ -28,10 +28,10 @@ class CropForeground(VolumeTransform):
 
     Parameters
     ----------
-    margin : int, default=0
-        Number of voxels added around the foreground on each side.
     threshold : float, default=0.0
         Voxels strictly above this value are in the foreground.
+    margin : int, default=0
+        Number of voxels added around the foreground on each side.
     kwargs : dict
         Keyword arguments given to
         :class:`nidl.transforms.transforms.Transform`.
@@ -52,7 +52,7 @@ class CropForeground(VolumeTransform):
     (10, 7, 9)
     """
 
-    def __init__(self, margin: int = 0, threshold: float = 0.0, **kwargs):
+    def __init__(self, threshold: float = 0.0, margin: int = 0, **kwargs):
         super().__init__(**kwargs)
         if margin < 0:
             raise ValueError(f"margin must be positive, got {margin}.")
