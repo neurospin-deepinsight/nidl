@@ -966,7 +966,7 @@ class OpenMind(Dataset):
                 f"Split file not found: {path}. Pass `split_file` to use "
                 f"another location."
             )
-        with open(path, newline="") as f:
+        with open(path, newline="", encoding="utf-8") as f:
             reader = csv.DictReader(f)
             columns = {"dataset_id", "participant_id"}
             missing = columns - set(reader.fieldnames or ())
