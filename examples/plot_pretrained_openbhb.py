@@ -8,13 +8,15 @@ architecture and preprocessing, so that they can be used directly in a
 pipeline, as frozen feature extractors or as a starting point for
 fine-tuning.
 
-This tutorial compares five of them on brain age prediction on OpenBHB [1]_:
+This tutorial compares six of them on brain age prediction on OpenBHB [1]_:
 
 - y-Aware [2]_, a DenseNet-121 pretrained on gray matter maps (VBM);
 - Neuro-SimCLR [3]_, a ResNet-18 pretrained on T1-weighted images;
 - BrainIAC [4]_, a ViT-B pretrained on T1-weighted images;
 - Neuro-JEPA [5]_, ViT-B and ViT-L with sparse mixtures of experts,
-  pretrained on multimodal brain MRI.
+  pretrained on multimodal brain MRI;
+- 3DINO [6]_, a ViT-L pretrained with DINOv2 on 3D medical images of more
+  than 10 organs (MRI, CT and PET), brain MRI included.
 
 For each model, we will:
 
@@ -28,14 +30,13 @@ For each model, we will:
    and sex.
 
 .. note::
-    The Neuro-JEPA weights are gated: request access on their `model page
-    <https://huggingface.co/NYUMedML/Neuro-JEPA>`_, then authenticate with
-    ``huggingface-cli login``. The other weights are hosted by the
-    `nidl-neurospin <https://huggingface.co/nidl-neurospin>`_ organization.
-    Extracting the features of the whole OpenBHB dataset with all the models
-    takes about an hour on one GPU: set ``max_samples`` to try it on fewer
-    images. For this reason, this example is not run when building the
-    documentation: its results on the whole dataset are shown at the end.
+    The Neuro-JEPA and 3DINO weights are gated: request access on their
+    model pages (`Neuro-JEPA <https://huggingface.co/NYUMedML/Neuro-JEPA>`_,
+    `Neuro-JEPA-Large <https://huggingface.co/NYUMedML/Neuro-JEPA-Large>`_
+    and `3DINO <https://huggingface.co/AICONSlab/3DINO-ViT>`_), then
+    authenticate with ``huggingface-cli login``. The other weights are
+    hosted by the `nidl-neurospin <https://huggingface.co/nidl-neurospin>`_
+    organization.
 
 .. [1] Dufumier et al., "OpenBHB: a Large-Scale Multi-Site Brain MRI
        Data-set for Age Prediction and Debiasing", NeuroImage, 2022.
@@ -48,6 +49,9 @@ For each model, we will:
        brain MRI", Nature Neuroscience, 2026.
 .. [5] Huang et al., "Learning Sparse Latent Predictive Foundation Model for
        Multimodal Neuroimaging", arXiv:2606.14957, 2026.
+.. [6] Xu et al., "A generalizable 3D framework and model for
+       self-supervised learning in medical imaging", npj Digital Medicine,
+       2025.
 
 Setup
 -----
@@ -68,7 +72,12 @@ from sklearn.preprocessing import StandardScaler
 from torch.utils.data import DataLoader, Subset
 
 from nidl.datasets import OpenBHB
-from nidl.estimators.ssl import NeuroJEPA, SimCLR, YAwareContrastiveLearning
+from nidl.estimators.ssl import (
+    DINOv2,
+    NeuroJEPA,
+    SimCLR,
+    YAwareContrastiveLearning,
+)
 from nidl.transforms import Transform
 
 # %%
@@ -96,7 +105,9 @@ num_workers = 8
 # than OpenBHB's: the images are brought to the field of view of these
 # templates from their world coordinates, without interpolation, with a crop
 # for BrainIAC and a zero-padding for Neuro-SimCLR. The y-Aware model was
-# trained on the same VBM preprocessing as OpenBHB.
+# trained on the same VBM preprocessing as OpenBHB. 3DINO was pretrained on
+# images that were not registered to any template: its preprocessing crops
+# each volume around its foreground and resizes it to a cube.
 
 model_configs = {
     "y-Aware (VBM)": {
@@ -132,16 +143,19 @@ model_configs = {
         "modality": "quasiraw",
         "preprocessing_kwargs": {"input_orientation": "LAS"},
     },
+    "3DINO": {
+        "estimator": DINOv2,
+        "repo_id": "nidl-neurospin/3dino-vit-l",
+        "modality": "quasiraw",
+        "preprocessing_kwargs": {"input_orientation": "LAS"},
+    },
 }
 
 # %%
 # Loading a pretrained model is a single call. The returned estimator holds
 # the architecture and the weights of the published model. The extra
 # parameters configure the PyTorch Lightning trainer used to extract the
-# features. The preprocessing of its inputs is published in the same
-# repository: ``Transform.from_pretrained`` returns the transform reproducing
-# the preprocessing of its original implementation, given the parameters that
-# depend on our data.
+# features.
 
 model = SimCLR.from_pretrained(
     "nidl-neurospin/brainiac-vit-b", devices=1, enable_progress_bar=False
@@ -387,9 +401,7 @@ plt.show()
 # Conclusion
 # ----------
 #
-# In a few lines, nidl gives access to published models with the exact
+# nidl gives access to published models with the exact
 # architecture and preprocessing of their original implementation. Their
 # frozen features already predict the brain age accurately with a simple ridge
 # regression.
-#
-# The same estimators can also be fine-tuned with ``fit``.
