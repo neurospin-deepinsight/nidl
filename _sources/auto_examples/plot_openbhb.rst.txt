@@ -174,7 +174,7 @@ different modalities:
 
     (121, 145, 121)
 
-    <nilearn.plotting.displays._slicers.OrthoSlicer object at 0x72474aca97c0>
+    <nilearn.plotting.displays._slicers.OrthoSlicer object at 0x7fcd7b639b80>
 
 
 
@@ -251,7 +251,7 @@ a brain template using the Neuromorphometrics atlas**:
  .. code-block:: none
 
 
-    <nilearn.plotting.displays._slicers.OrthoSlicer object at 0x72474abf6c30>
+    <nilearn.plotting.displays._slicers.OrthoSlicer object at 0x7fcd7b531dc0>
 
 
 
@@ -456,8 +456,9 @@ the left hemisphere using the higher-resolution fsaverage7 template:
     [fetch_surf_fsaverage] Added README.md to /home/runner/nilearn_data
     [fetch_surf_fsaverage] Dataset created in /home/runner/nilearn_data/fsaverage
     [fetch_surf_fsaverage] Downloading data from https://osf.io/svf8k/download ...
-    [fetch_surf_fsaverage]     Downloaded 7954432 of 34242788 bytes (23.2%%, 00 HR 00 MIN 03 SEC remaining)
-    [fetch_surf_fsaverage]  ...done. (4 seconds, 0 min)
+    [fetch_surf_fsaverage]     Downloaded 1007616 of 34242788 bytes (2.9%%, 00 HR 00 MIN 33 SEC remaining)
+    [fetch_surf_fsaverage]     Downloaded 32448512 of 34242788 bytes (94.8%%, 00 HR 00 MIN 00 SEC remaining)
+    [fetch_surf_fsaverage]  ...done. (6 seconds, 0 min)
 
     [fetch_surf_fsaverage] Extracting data from /home/runner/nilearn_data/fsaverage/735bf0f211246c83396b5f21f706c224/download...
     [fetch_surf_fsaverage] .. done.
@@ -905,9 +906,9 @@ References
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (1 minutes 39.917 seconds)
+   **Total running time of the script:** (1 minutes 53.467 seconds)
 
-**Estimated memory usage:**  1414 MB
+**Estimated memory usage:**  1415 MB
 
 
 .. _sphx_glr_download_auto_examples_plot_openbhb.py:

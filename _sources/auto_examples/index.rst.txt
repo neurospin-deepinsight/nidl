@@ -19,6 +19,23 @@ Examples
 
 .. raw:: html
 
+    <div class="sphx-glr-thumbcontainer" tooltip="Several self-supervised models have been pretrained on large cohorts of brain MRI and their weights published. nidl loads them with their exact architecture and preprocessing, so that they can be used directly in a pipeline, as frozen feature extractors or as a starting point for fine-tuning.">
+
+.. only:: html
+
+  .. image:: /auto_examples/images/thumb/sphx_glr_plot_pretrained_openbhb_thumb.png
+    :alt:
+
+  :doc:`/auto_examples/plot_pretrained_openbhb`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Brain age with pretrained models</div>
+    </div>
+
+
+.. raw:: html
+
     <div class="sphx-glr-thumbcontainer" tooltip="This tutorial illustrates the use of Decoupled Contrastive Learning (DCL) [1]_ which introduces a reformulation of the InfoNCE loss used in SimCLR [2]_ that removes the negative-positive coupling in the loss. This modification stabilizes optimization and improves performance, especially when training with small batch sizes.">
 
 .. only:: html
@@ -197,6 +214,7 @@ Examples
 .. toctree::
    :hidden:
 
+   /auto_examples/plot_pretrained_openbhb
    /auto_examples/plot_dcl_vs_simclr
    /auto_examples/plot_openbhb_hydra
    /auto_examples/plot_model_probing

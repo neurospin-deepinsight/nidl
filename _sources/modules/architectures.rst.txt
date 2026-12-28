@@ -19,8 +19,8 @@ Pre-trained weights
 ...................
 
 nidl offers pre-trained weights for every provided architecture. The weights
-can be restored using the :meth:`nidl.utils.weights.Weights.load_pretrained` method.
-Available weights are listed `here <https://huggingface.co/neurospin>`_.
+can be restored using the :meth:`nidl.utils.hub.Weights.load_pretrained` method.
+Available weights are listed `here <https://huggingface.co/nidl-neurospin>`_.
 
 
 Weights
@@ -28,7 +28,7 @@ Weights
 
 Classes that allow to restore pre-trained weights.
 
-.. currentmodule:: nidl.utils.weights
+.. currentmodule:: nidl.utils.hub
 
 .. autosummary::
    :toctree: generated/

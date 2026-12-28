@@ -216,3 +216,13 @@ img.math {
   border: 1px solid var(--color-background-border);
   border-radius: 0.2rem;
 }
+
+/* Plotting code of the examples, folded by default */
+details.plot-code {
+  margin: 1rem 0;
+}
+details.plot-code > summary {
+  cursor: pointer;
+  color: var(--color-brand-content);
+  font-weight: 500;
+}

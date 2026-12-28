@@ -7,8 +7,11 @@
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://neurospin-deepinsight.github.io/pretrained_models.html" />
 <meta property="og:site_name" content="Nidl" />
-<meta property="og:image" content="https://neurospin-deepinsight.github.io/nidl/_static/nidl-logo.png" />
-<meta property="og:image:alt" content="Nidl" />
+<meta property="og:description" content="nidl gives access to models pretrained on large neuroimaging cohorts, ready to be used as frozen feature extractors or fine-tuned on your own data. As in the transformers library, each model is pub..." />
+<meta property="og:image" content="https://neurospin-deepinsight.github.io/_images/plot_pretrained_openbhb_age.png" />
+<meta property="og:image:alt" content="True and predicted ages of the OpenBHB test participants, for each
+pretrained model." />
+<meta name="description" content="nidl gives access to models pretrained on large neuroimaging cohorts, ready to be used as frozen feature extractors or fine-tuned on your own data. As in the transformers library, each model is pub..." />
 <link rel="search" title="Search" href="search.html"><link rel="next" title="11. Architectures" href="architectures/index.html"><link rel="prev" title="9. Data Augmentation" href="data_augmentation/index.html">
         <link rel="prefetch" href="_static/nidl-transparent.png" as="image">
 
@@ -23,7 +26,7 @@
     <link rel="stylesheet" type="text/css" href="_static/sg_gallery-rendered-html.css?v=1277b6f3" />
     <link rel="stylesheet" type="text/css" href="_static/sphinx-design.min.css?v=6a604523" />
     <link rel="stylesheet" type="text/css" href="_static/styles/furo-extensions.css?v=8dab3a3b" />
-    <link rel="stylesheet" type="text/css" href="_static/custom.css?v=58997610" />
+    <link rel="stylesheet" type="text/css" href="_static/custom.css?v=27e58e79" />
     <link rel="stylesheet" type="text/css" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
     <link rel="stylesheet" type="text/css" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/fontawesome.min.css" />
     <link rel="stylesheet" type="text/css" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/solid.min.css" />
@@ -194,7 +197,7 @@
           <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
         </button>
       </div>
-      <label class="toc-overlay-icon toc-header-icon no-toc" for="__toc">
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
         <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
       </label>
     </div>
@@ -245,6 +248,7 @@
   <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quickstart</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="auto_examples/index.html">Examples</a><input aria-label="Toggle navigation of Examples" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="auto_examples/plot_pretrained_openbhb.html">Brain age with pretrained models</a></li>
 <li class="toctree-l2"><a class="reference internal" href="auto_examples/plot_dcl_vs_simclr.html">Decoupled Contrastive Learning</a></li>
 <li class="toctree-l2"><a class="reference internal" href="auto_examples/plot_openbhb_hydra.html">How to use NIDL with Hydra</a></li>
 <li class="toctree-l2"><a class="reference internal" href="auto_examples/plot_model_probing.html">Model probing of embedding estimators</a></li>
@@ -293,6 +297,12 @@
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.estimators.ssl.NeuroJEPA.html">nidl.estimators.ssl.NeuroJEPA</a></li>
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.estimators.ssl.CoMM.html">nidl.estimators.ssl.CoMM</a></li>
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.utils.data_parsing.collate_multimodal.html">nidl.utils.data_parsing.collate_multimodal</a></li>
+<li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.utils.hub.HubMixin.html">nidl.utils.hub.HubMixin</a></li>
+<li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.utils.hub.instantiate.html">nidl.utils.hub.instantiate</a></li>
+<li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.utils.hub.check_config.html">nidl.utils.hub.check_config</a></li>
+<li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.estimators.external.ExternalWeights.html">nidl.estimators.external.ExternalWeights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.estimators.external.NeuroJEPAWeights.html">nidl.estimators.external.NeuroJEPAWeights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.estimators.external.ThreeDINOWeights.html">nidl.estimators.external.ThreeDINOWeights</a></li>
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.estimators.probes.ModelProbing.html">nidl.estimators.probes.ModelProbing</a></li>
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.estimators.autoencoders.VAE.html">nidl.estimators.autoencoders.VAE</a></li>
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.estimators.dummy.DummyEmbeddingEstimator.html">nidl.estimators.dummy.DummyEmbeddingEstimator</a></li>
@@ -321,7 +331,7 @@
 </ul>
 </li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="modules/architectures.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">nidl.backbones.volume</span></code>: Available backbones</a><input aria-label="Toggle navigation of nidl.backbones.volume: Available backbones" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.utils.weights.Weights.html">nidl.utils.weights.Weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.utils.hub.Weights.html">nidl.utils.hub.Weights</a></li>
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.backbones.volume.AlexNet.html">nidl.backbones.volume.AlexNet</a></li>
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.backbones.volume.DenseNet.html">nidl.backbones.volume.DenseNet</a></li>
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.backbones.volume.ResNet.html">nidl.backbones.volume.ResNet</a></li>
@@ -349,8 +359,14 @@
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.ZNormalization.html">nidl.transforms.volume.preprocessing.ZNormalization</a></li>
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.CropForeground.html">nidl.transforms.volume.preprocessing.CropForeground</a></li>
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.CropOrPad.html">nidl.transforms.volume.preprocessing.CropOrPad</a></li>
+<li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.CropForeground.html">nidl.transforms.volume.preprocessing.CropForeground</a></li>
+<li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.Reorient.html">nidl.transforms.volume.preprocessing.Reorient</a></li>
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.Resample.html">nidl.transforms.volume.preprocessing.Resample</a></li>
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.Resize.html">nidl.transforms.volume.preprocessing.Resize</a></li>
+<li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.NeuroJEPAPreprocessing.html">nidl.transforms.volume.preprocessing.NeuroJEPAPreprocessing</a></li>
+<li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.NeuroSimCLRPreprocessing.html">nidl.transforms.volume.preprocessing.NeuroSimCLRPreprocessing</a></li>
+<li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.BrainIACPreprocessing.html">nidl.transforms.volume.preprocessing.BrainIACPreprocessing</a></li>
+<li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.ThreeDINOPreprocessing.html">nidl.transforms.volume.preprocessing.ThreeDINOPreprocessing</a></li>
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.transforms.volume.augmentation.RandomGamma.html">nidl.transforms.volume.augmentation.RandomGamma</a></li>
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.transforms.volume.augmentation.RandomGaussianBlur.html">nidl.transforms.volume.augmentation.RandomGaussianBlur</a></li>
 <li class="toctree-l3"><a class="reference internal" href="modules/generated/nidl.transforms.volume.augmentation.RandomGaussianNoise.html">nidl.transforms.volume.augmentation.RandomGaussianNoise</a></li>
@@ -444,13 +460,494 @@
               <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
             </button>
           </div>
-          <label class="toc-overlay-icon toc-content-icon no-toc" for="__toc">
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
             <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
           </label>
         </div>
         <article role="main" id="furo-main-content">
           <section id="pretrained-models">
 <span id="id1"></span><h1><span class="section-number">10. </span>Pretrained Models<a class="headerlink" href="#pretrained-models" title="Link to this heading">¶</a></h1>
+<p>nidl gives access to models pretrained on large neuroimaging cohorts, ready
+to be used as frozen feature extractors or fine-tuned on your own data. As in
+the <a class="reference external" href="https://huggingface.co/docs/transformers">transformers</a> library, each
+model is published on the Hugging Face Hub with:</p>
+<ul class="simple">
+<li><p>a <code class="docutils literal notranslate"><span class="pre">config.yaml</span></code> that fully describes the nidl estimator, its parameters
+and its encoder, and its weights in <code class="docutils literal notranslate"><span class="pre">model.safetensors</span></code>;</p></li>
+<li><p>a <code class="docutils literal notranslate"><span class="pre">preprocessor_config.yaml</span></code> that describes the preprocessing its weights
+expect.</p></li>
+</ul>
+<p>Loading a model thus gives the exact architecture of its original
+implementation and the preprocessing of its inputs.</p>
+<p>The models currently available are published models, ported to nidl and
+validated against their original code. They are faithful to their papers,
+with their own pretraining data and preprocessing.</p>
+<section id="quick-start">
+<h2><span class="section-number">10.1. </span>Quick start<a class="headerlink" href="#quick-start" title="Link to this heading">¶</a></h2>
+<p>Install the dependencies with <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">nidl[hub]</span></code>, then:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">torch.utils.data</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataLoader</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">nidl.estimators.ssl</span><span class="w"> </span><span class="kn">import</span> <span class="n">SimCLR</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">nidl.transforms</span><span class="w"> </span><span class="kn">import</span> <span class="n">Transform</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">SimCLR</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="s2">"nidl-neurospin/brainiac-vit-b"</span><span class="p">)</span>
+<span class="c1"># Give the parameters depending on your data, if any</span>
+<span class="n">preprocess</span> <span class="o">=</span> <span class="n">Transform</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="s2">"nidl-neurospin/brainiac-vit-b"</span><span class="p">)</span>
+
+<span class="n">loader</span> <span class="o">=</span> <span class="n">DataLoader</span><span class="p">([</span><span class="n">preprocess</span><span class="p">(</span><span class="n">volume</span><span class="p">)</span> <span class="k">for</span> <span class="n">volume</span> <span class="ow">in</span> <span class="n">volumes</span><span class="p">],</span> <span class="n">batch_size</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+<span class="n">features</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">loader</span><span class="p">)</span>  <span class="c1"># frozen features</span>
+<span class="c1"># or fine-tune it: model.fit(train_loader)</span>
+</pre></div>
+</div>
+<p><a class="reference internal" href="modules/generated/nidl.utils.hub.HubMixin.html#nidl.utils.hub.HubMixin.from_pretrained" title="nidl.utils.hub.HubMixin.from_pretrained"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Transform.from_pretrained</span></code></a>
+returns the transform reproducing the preprocessing of the original code. The
+parameters that depend on your data, such as the orientation of the volumes,
+are not saved and must be given to it: see each model below for the expected
+input. See <a class="reference internal" href="auto_examples/plot_pretrained_openbhb.html#sphx-glr-auto-examples-plot-pretrained-openbhb-py"><span class="std std-ref">Brain age with pretrained models</span></a> for a
+complete pipeline on OpenBHB.</p>
+</section>
+<section id="available-models">
+<h2><span class="section-number">10.2. </span>Available models<a class="headerlink" href="#available-models" title="Link to this heading">¶</a></h2>
+<div class="table-wrapper pretrained-models docutils container">
+<table class="pretrained-models docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p>Encoder</p></th>
+<th class="head"><p>Pretraining modalities</p></th>
+<th class="head"><p>Subjects</p></th>
+<th class="head"><p>Volumes</p></th>
+<th class="head"><p>Repository</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><a class="reference internal" href="#pretrained-yaware-densenet121-bhb10k"><span class="std std-ref">y-Aware DenseNet-121</span></a></p></td>
+<td><p>3D DenseNet-121 (11.2M, 1024 features)</p></td>
+<td><p>T1w (VBM gray matter maps)</p></td>
+<td><p>7,764</p></td>
+<td><p>10,420</p></td>
+<td><p><a class="reference external" href="https://huggingface.co/nidl-neurospin/yaware-densenet121-bhb10k">yaware-densenet121-bhb10k</a></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pretrained-neuro-simclr-resnet18"><span class="std std-ref">Neuro-SimCLR ResNet-18</span></a></p></td>
+<td><p>3D ResNet-18 (33.2M, 512 features)</p></td>
+<td><p>T1w</p></td>
+<td><p>18,759</p></td>
+<td><p>44,958</p></td>
+<td><p><a class="reference external" href="https://huggingface.co/nidl-neurospin/neuro-simclr-resnet18">neuro-simclr-resnet18</a></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pretrained-brainiac-vit-b"><span class="std std-ref">BrainIAC ViT-B</span></a></p></td>
+<td><p>3D ViT-B/16 (88.3M, 768 features)</p></td>
+<td><p>Structural MRI (T1w, T2w, FLAIR, …)</p></td>
+<td><p>n/r</p></td>
+<td><p>n/r</p></td>
+<td><p><a class="reference external" href="https://huggingface.co/nidl-neurospin/brainiac-vit-b">brainiac-vit-b</a></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pretrained-neuro-jepa-vit-b"><span class="std std-ref">Neuro-JEPA ViT-B</span></a> <span class="fas fa-lock"></span></p></td>
+<td><p>3D ViT-B with mixtures of experts (122M, 768 features)</p></td>
+<td><p>T1w, T2w, FLAIR</p></td>
+<td><p>282,693</p></td>
+<td><p>~1.55M</p></td>
+<td><p><a class="reference external" href="https://huggingface.co/nidl-neurospin/neuro-jepa-vit-b">neuro-jepa-vit-b</a></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pretrained-neuro-jepa-vit-l"><span class="std std-ref">Neuro-JEPA ViT-L</span></a> <span class="fas fa-lock"></span></p></td>
+<td><p>3D ViT-L with mixtures of experts (431M, 1024 features)</p></td>
+<td><p>T1w, T2w, FLAIR</p></td>
+<td><p>282,693</p></td>
+<td><p>~1.55M</p></td>
+<td><p><a class="reference external" href="https://huggingface.co/nidl-neurospin/neuro-jepa-vit-l">neuro-jepa-vit-l</a></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pretrained-3dino-vit-l"><span class="std std-ref">3DINO ViT-L</span></a> <span class="fas fa-lock"></span></p></td>
+<td><p>3D ViT-L (307M, 1024 features)</p></td>
+<td><p>MRI, CT and PET of more than 10 organs</p></td>
+<td><p>n/r</p></td>
+<td><p>98,815</p></td>
+<td><p><a class="reference external" href="https://huggingface.co/nidl-neurospin/3dino-vit-l">3dino-vit-l</a></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Subjects and volumes used for pretraining, as reported by the authors (n/r: not reported).</p>
+<p>All the repositories belong to the <a class="reference external" href="https://huggingface.co/nidl-neurospin">nidl-neurospin</a> organization. <span class="fas fa-lock"></span> The
+weights are gated: request access on the model page of their authors first.
+Click on a model for its pretraining data, expected input, license and
+citation.</p>
+<details class="sd-sphinx-override sd-dropdown sd-card sd-mb-3" id="pretrained-yaware-densenet121-bhb10k">
+<summary class="sd-summary-title sd-card-header sd-text-primary">
+<span class="sd-summary-text">y-Aware DenseNet-121</span><span class="sd-summary-state-marker sd-summary-chevron-right"><svg version="1.1" width="1.5em" height="1.5em" class="sd-octicon sd-octicon-chevron-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.72 18.78a.75.75 0 0 1 0-1.06L14.44 12 8.72 6.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0Z"></path></svg></span></summary><div class="sd-summary-content sd-card-body docutils">
+<dl class="field-list simple">
+<dt class="field-odd">Repository<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://huggingface.co/nidl-neurospin/yaware-densenet121-bhb10k">nidl-neurospin/yaware-densenet121-bhb10k</a></p>
+</dd>
+<dt class="field-even">Estimator<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="modules/generated/nidl.estimators.ssl.YAwareContrastiveLearning.html#nidl.estimators.ssl.YAwareContrastiveLearning" title="nidl.estimators.ssl.YAwareContrastiveLearning"><code class="xref py py-class docutils literal notranslate"><span class="pre">YAwareContrastiveLearning</span></code></a></p>
+</dd>
+<dt class="field-odd">Encoder<span class="colon">:</span></dt>
+<dd class="field-odd"><p>3D DenseNet-121, 11.2M parameters, 1024-dimensional features</p>
+</dd>
+<dt class="field-even">Pretraining<span class="colon">:</span></dt>
+<dd class="field-even"><p>y-Aware contrastive learning on BHB-10K (10,420 volumes of 7,764 healthy participants), with age as proxy</p>
+</dd>
+<dt class="field-odd">Expected input<span class="colon">:</span></dt>
+<dd class="field-odd"><p>CAT12 VBM gray matter maps in the MNI space at 1.5 mm, of shape 121 x 145 x 121</p>
+</dd>
+<dt class="field-even">Preprocessing<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.ZNormalization.html#nidl.transforms.volume.preprocessing.ZNormalization" title="nidl.transforms.volume.preprocessing.ZNormalization"><code class="xref py py-class docutils literal notranslate"><span class="pre">ZNormalization</span></code></a></p>
+</dd>
+<dt class="field-odd">Fidelity<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Matches the original implementation. The OpenBHB brain age is optimistic: BHB-10K includes the OpenBHB participants and age was the pretraining proxy.</p>
+</dd>
+<dt class="field-even">License<span class="colon">:</span></dt>
+<dd class="field-even"><p>Not stated by the authors</p>
+</dd>
+<dt class="field-odd">Paper<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://arxiv.org/abs/2106.08808">Dufumier et al., Contrastive Learning with Continuous Proxy Meta-Data for 3D MRI Classification, MICCAI 2021</a></p>
+</dd>
+<dt class="field-even">Original code<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://github.com/Duplums/yAwareContrastiveLearning">https://github.com/Duplums/yAwareContrastiveLearning</a></p>
+</dd>
+</dl>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">nidl.estimators.ssl</span><span class="w"> </span><span class="kn">import</span> <span class="n">YAwareContrastiveLearning</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">nidl.transforms</span><span class="w"> </span><span class="kn">import</span> <span class="n">Transform</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">YAwareContrastiveLearning</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="s2">"nidl-neurospin/yaware-densenet121-bhb10k"</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="c1"># Parameters for OpenBHB vbm images</span>
+<span class="n">preprocess</span> <span class="o">=</span> <span class="n">Transform</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="s2">"nidl-neurospin/yaware-densenet121-bhb10k"</span><span class="p">,</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</details><details class="sd-sphinx-override sd-dropdown sd-card sd-mb-3" id="pretrained-neuro-simclr-resnet18">
+<summary class="sd-summary-title sd-card-header sd-text-primary">
+<span class="sd-summary-text">Neuro-SimCLR ResNet-18</span><span class="sd-summary-state-marker sd-summary-chevron-right"><svg version="1.1" width="1.5em" height="1.5em" class="sd-octicon sd-octicon-chevron-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.72 18.78a.75.75 0 0 1 0-1.06L14.44 12 8.72 6.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0Z"></path></svg></span></summary><div class="sd-summary-content sd-card-body docutils">
+<dl class="field-list simple">
+<dt class="field-odd">Repository<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://huggingface.co/nidl-neurospin/neuro-simclr-resnet18">nidl-neurospin/neuro-simclr-resnet18</a></p>
+</dd>
+<dt class="field-even">Estimator<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="modules/generated/nidl.estimators.ssl.SimCLR.html#nidl.estimators.ssl.SimCLR" title="nidl.estimators.ssl.SimCLR"><code class="xref py py-class docutils literal notranslate"><span class="pre">SimCLR</span></code></a></p>
+</dd>
+<dt class="field-odd">Encoder<span class="colon">:</span></dt>
+<dd class="field-odd"><p>3D ResNet-18, 33.2M parameters, 512-dimensional features</p>
+</dd>
+<dt class="field-even">Pretraining<span class="colon">:</span></dt>
+<dd class="field-even"><p>SimCLR on 44,958 T1w MRI of 18,759 patients from 11 public datasets</p>
+</dd>
+<dt class="field-odd">Expected input<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Skull-stripped T1w MRI prepared with TurboPrep, rigidly registered to the MNI152 ICBM 2009c template at 1 mm</p>
+</dd>
+<dt class="field-even">Preprocessing<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.NeuroSimCLRPreprocessing.html#nidl.transforms.volume.preprocessing.NeuroSimCLRPreprocessing" title="nidl.transforms.volume.preprocessing.NeuroSimCLRPreprocessing"><code class="xref py py-class docutils literal notranslate"><span class="pre">NeuroSimCLRPreprocessing</span></code></a></p>
+</dd>
+<dt class="field-odd">Fidelity<span class="colon">:</span></dt>
+<dd class="field-odd"><p>All the weights of the original checkpoint are loaded strictly. OpenBHB images are not prepared with TurboPrep.</p>
+</dd>
+<dt class="field-even">License<span class="colon">:</span></dt>
+<dd class="field-even"><p>Not stated by the authors (code under MIT)</p>
+</dd>
+<dt class="field-odd">Paper<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://arxiv.org/abs/2509.10620">Kaczmarek et al., Building a General SimCLR Self-Supervised Foundation Model Across Neurological Diseases to Advance 3D Brain MRI Diagnoses, ICCV Workshops 2025</a></p>
+</dd>
+<dt class="field-even">Original code<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://github.com/emilykaczmarek/3D-Neuro-SimCLR">https://github.com/emilykaczmarek/3D-Neuro-SimCLR</a></p>
+</dd>
+</dl>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">nidl.estimators.ssl</span><span class="w"> </span><span class="kn">import</span> <span class="n">SimCLR</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">nidl.transforms</span><span class="w"> </span><span class="kn">import</span> <span class="n">Transform</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">SimCLR</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="s2">"nidl-neurospin/neuro-simclr-resnet18"</span><span class="p">)</span>
+<span class="c1"># Parameters for OpenBHB quasiraw images</span>
+<span class="n">preprocess</span> <span class="o">=</span> <span class="n">Transform</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="s2">"nidl-neurospin/neuro-simclr-resnet18"</span><span class="p">,</span>
+    <span class="n">input_orientation</span><span class="o">=</span><span class="s2">"LAS"</span><span class="p">,</span>
+    <span class="n">padding</span><span class="o">=</span><span class="p">((</span><span class="mi">5</span><span class="p">,</span> <span class="mi">6</span><span class="p">),</span> <span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">5</span><span class="p">),</span> <span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">5</span><span class="p">)),</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</details><details class="sd-sphinx-override sd-dropdown sd-card sd-mb-3" id="pretrained-brainiac-vit-b">
+<summary class="sd-summary-title sd-card-header sd-text-primary">
+<span class="sd-summary-text">BrainIAC ViT-B</span><span class="sd-summary-state-marker sd-summary-chevron-right"><svg version="1.1" width="1.5em" height="1.5em" class="sd-octicon sd-octicon-chevron-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.72 18.78a.75.75 0 0 1 0-1.06L14.44 12 8.72 6.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0Z"></path></svg></span></summary><div class="sd-summary-content sd-card-body docutils">
+<dl class="field-list simple">
+<dt class="field-odd">Repository<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://huggingface.co/nidl-neurospin/brainiac-vit-b">nidl-neurospin/brainiac-vit-b</a></p>
+</dd>
+<dt class="field-even">Estimator<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="modules/generated/nidl.estimators.ssl.SimCLR.html#nidl.estimators.ssl.SimCLR" title="nidl.estimators.ssl.SimCLR"><code class="xref py py-class docutils literal notranslate"><span class="pre">SimCLR</span></code></a></p>
+</dd>
+<dt class="field-odd">Encoder<span class="colon">:</span></dt>
+<dd class="field-odd"><p>3D ViT-B/16, 88.3M parameters, 768-dimensional features</p>
+</dd>
+<dt class="field-even">Pretraining<span class="colon">:</span></dt>
+<dd class="field-even"><p>SimCLR on structural brain MRI of several sequences</p>
+</dd>
+<dt class="field-odd">Expected input<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Skull-stripped, bias-corrected MRI, rigidly registered to the BrainIAC template (170 x 206 x 162 at 1 mm, LAS)</p>
+</dd>
+<dt class="field-even">Preprocessing<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.BrainIACPreprocessing.html#nidl.transforms.volume.preprocessing.BrainIACPreprocessing" title="nidl.transforms.volume.preprocessing.BrainIACPreprocessing"><code class="xref py py-class docutils literal notranslate"><span class="pre">BrainIACPreprocessing</span></code></a></p>
+</dd>
+<dt class="field-odd">Fidelity<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The encoder matches an independent implementation of the original model within 1e-6. nidl averages the patch tokens where the original code returns the first one.</p>
+</dd>
+<dt class="field-even">License<span class="colon">:</span></dt>
+<dd class="field-even"><p>BrainIAC Research-Only (non-commercial), redistributed with the approval of the authors</p>
+</dd>
+<dt class="field-odd">Paper<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://doi.org/10.1038/s41593-026-02202-6">Tak et al., A generalizable foundation model for analysis of human brain MRI, Nature Neuroscience 2026</a></p>
+</dd>
+<dt class="field-even">Original code<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://github.com/AIM-KannLab/BrainIAC">https://github.com/AIM-KannLab/BrainIAC</a></p>
+</dd>
+</dl>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">nidl.estimators.ssl</span><span class="w"> </span><span class="kn">import</span> <span class="n">SimCLR</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">nidl.transforms</span><span class="w"> </span><span class="kn">import</span> <span class="n">Transform</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">SimCLR</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="s2">"nidl-neurospin/brainiac-vit-b"</span><span class="p">)</span>
+<span class="c1"># Parameters for OpenBHB quasiraw images</span>
+<span class="n">preprocess</span> <span class="o">=</span> <span class="n">Transform</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="s2">"nidl-neurospin/brainiac-vit-b"</span><span class="p">,</span>
+    <span class="n">crop</span><span class="o">=</span><span class="p">((</span><span class="mi">6</span><span class="p">,</span> <span class="mi">176</span><span class="p">),</span> <span class="p">(</span><span class="mi">7</span><span class="p">,</span> <span class="mi">213</span><span class="p">),</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">165</span><span class="p">)),</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</details><details class="sd-sphinx-override sd-dropdown sd-card sd-mb-3" id="pretrained-neuro-jepa-vit-b">
+<summary class="sd-summary-title sd-card-header sd-text-primary">
+<span class="sd-summary-text">Neuro-JEPA ViT-B</span><span class="sd-summary-state-marker sd-summary-chevron-right"><svg version="1.1" width="1.5em" height="1.5em" class="sd-octicon sd-octicon-chevron-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.72 18.78a.75.75 0 0 1 0-1.06L14.44 12 8.72 6.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0Z"></path></svg></span></summary><div class="sd-summary-content sd-card-body docutils">
+<dl class="field-list simple">
+<dt class="field-odd">Repository<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://huggingface.co/nidl-neurospin/neuro-jepa-vit-b">nidl-neurospin/neuro-jepa-vit-b</a></p>
+</dd>
+<dt class="field-even">Estimator<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="modules/generated/nidl.estimators.ssl.NeuroJEPA.html#nidl.estimators.ssl.NeuroJEPA" title="nidl.estimators.ssl.NeuroJEPA"><code class="xref py py-class docutils literal notranslate"><span class="pre">NeuroJEPA</span></code></a></p>
+</dd>
+<dt class="field-odd">Encoder<span class="colon">:</span></dt>
+<dd class="field-odd"><p>3D ViT-B with mixtures of experts, 122M parameters, 768-dimensional features</p>
+</dd>
+<dt class="field-even">Pretraining<span class="colon">:</span></dt>
+<dd class="field-even"><p>JEPA on about 1.55 million T1w, T2w and FLAIR scans from NYU Langone Health</p>
+</dd>
+<dt class="field-odd">Expected input<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Skull-stripped, bias-corrected MRI, affinely registered to MNI152 at 1 mm</p>
+</dd>
+<dt class="field-even">Preprocessing<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.NeuroJEPAPreprocessing.html#nidl.transforms.volume.preprocessing.NeuroJEPAPreprocessing" title="nidl.transforms.volume.preprocessing.NeuroJEPAPreprocessing"><code class="xref py py-class docutils literal notranslate"><span class="pre">NeuroJEPAPreprocessing</span></code></a></p>
+</dd>
+<dt class="field-odd">Fidelity<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Features bit-identical to the official code, preprocessing included, on the 3,984 OpenBHB images.</p>
+</dd>
+<dt class="field-even">License<span class="colon">:</span></dt>
+<dd class="field-even"><p>CC-BY-NC-ND 4.0 (non-commercial, no derivatives)</p>
+</dd>
+<dt class="field-odd">Paper<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://arxiv.org/abs/2606.14957">Huang et al., Learning Sparse Latent Predictive Foundation Model for Multimodal Neuroimaging, arXiv 2026</a></p>
+</dd>
+<dt class="field-even">Original code<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://github.com/NYUMedML/Neuro-JEPA">https://github.com/NYUMedML/Neuro-JEPA</a></p>
+</dd>
+</dl>
+<div class="admonition important">
+<p class="admonition-title">Important</p>
+<p>The weights are gated: request access on
+<a class="reference external" href="https://huggingface.co/NYUMedML/Neuro-JEPA">https://huggingface.co/NYUMedML/Neuro-JEPA</a>, then authenticate with
+<code class="docutils literal notranslate"><span class="pre">huggingface-cli</span> <span class="pre">login</span></code>.</p>
+</div>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">nidl.estimators.ssl</span><span class="w"> </span><span class="kn">import</span> <span class="n">NeuroJEPA</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">nidl.transforms</span><span class="w"> </span><span class="kn">import</span> <span class="n">Transform</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">NeuroJEPA</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="s2">"nidl-neurospin/neuro-jepa-vit-b"</span><span class="p">)</span>
+<span class="c1"># Parameters for OpenBHB quasiraw images</span>
+<span class="n">preprocess</span> <span class="o">=</span> <span class="n">Transform</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="s2">"nidl-neurospin/neuro-jepa-vit-b"</span><span class="p">,</span>
+    <span class="n">input_orientation</span><span class="o">=</span><span class="s2">"LAS"</span><span class="p">,</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</details><details class="sd-sphinx-override sd-dropdown sd-card sd-mb-3" id="pretrained-neuro-jepa-vit-l">
+<summary class="sd-summary-title sd-card-header sd-text-primary">
+<span class="sd-summary-text">Neuro-JEPA ViT-L</span><span class="sd-summary-state-marker sd-summary-chevron-right"><svg version="1.1" width="1.5em" height="1.5em" class="sd-octicon sd-octicon-chevron-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.72 18.78a.75.75 0 0 1 0-1.06L14.44 12 8.72 6.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0Z"></path></svg></span></summary><div class="sd-summary-content sd-card-body docutils">
+<dl class="field-list simple">
+<dt class="field-odd">Repository<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://huggingface.co/nidl-neurospin/neuro-jepa-vit-l">nidl-neurospin/neuro-jepa-vit-l</a></p>
+</dd>
+<dt class="field-even">Estimator<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="modules/generated/nidl.estimators.ssl.NeuroJEPA.html#nidl.estimators.ssl.NeuroJEPA" title="nidl.estimators.ssl.NeuroJEPA"><code class="xref py py-class docutils literal notranslate"><span class="pre">NeuroJEPA</span></code></a></p>
+</dd>
+<dt class="field-odd">Encoder<span class="colon">:</span></dt>
+<dd class="field-odd"><p>3D ViT-L with mixtures of experts, 431M parameters, 1024-dimensional features</p>
+</dd>
+<dt class="field-even">Pretraining<span class="colon">:</span></dt>
+<dd class="field-even"><p>JEPA on about 1.55 million T1w, T2w and FLAIR scans from NYU Langone Health</p>
+</dd>
+<dt class="field-odd">Expected input<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Skull-stripped, bias-corrected MRI, affinely registered to MNI152 at 1 mm</p>
+</dd>
+<dt class="field-even">Preprocessing<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.NeuroJEPAPreprocessing.html#nidl.transforms.volume.preprocessing.NeuroJEPAPreprocessing" title="nidl.transforms.volume.preprocessing.NeuroJEPAPreprocessing"><code class="xref py py-class docutils literal notranslate"><span class="pre">NeuroJEPAPreprocessing</span></code></a></p>
+</dd>
+<dt class="field-odd">Fidelity<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Features bit-identical to the official code, preprocessing included, on the 3,984 OpenBHB images.</p>
+</dd>
+<dt class="field-even">License<span class="colon">:</span></dt>
+<dd class="field-even"><p>CC-BY-NC-ND 4.0 (non-commercial, no derivatives)</p>
+</dd>
+<dt class="field-odd">Paper<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://arxiv.org/abs/2606.14957">Huang et al., Learning Sparse Latent Predictive Foundation Model for Multimodal Neuroimaging, arXiv 2026</a></p>
+</dd>
+<dt class="field-even">Original code<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://github.com/NYUMedML/Neuro-JEPA">https://github.com/NYUMedML/Neuro-JEPA</a></p>
+</dd>
+</dl>
+<div class="admonition important">
+<p class="admonition-title">Important</p>
+<p>The weights are gated: request access on
+<a class="reference external" href="https://huggingface.co/NYUMedML/Neuro-JEPA-Large">https://huggingface.co/NYUMedML/Neuro-JEPA-Large</a>, then authenticate with
+<code class="docutils literal notranslate"><span class="pre">huggingface-cli</span> <span class="pre">login</span></code>.</p>
+</div>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">nidl.estimators.ssl</span><span class="w"> </span><span class="kn">import</span> <span class="n">NeuroJEPA</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">nidl.transforms</span><span class="w"> </span><span class="kn">import</span> <span class="n">Transform</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">NeuroJEPA</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="s2">"nidl-neurospin/neuro-jepa-vit-l"</span><span class="p">)</span>
+<span class="c1"># Parameters for OpenBHB quasiraw images</span>
+<span class="n">preprocess</span> <span class="o">=</span> <span class="n">Transform</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="s2">"nidl-neurospin/neuro-jepa-vit-l"</span><span class="p">,</span>
+    <span class="n">input_orientation</span><span class="o">=</span><span class="s2">"LAS"</span><span class="p">,</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</details><details class="sd-sphinx-override sd-dropdown sd-card sd-mb-3" id="pretrained-3dino-vit-l">
+<summary class="sd-summary-title sd-card-header sd-text-primary">
+<span class="sd-summary-text">3DINO ViT-L</span><span class="sd-summary-state-marker sd-summary-chevron-right"><svg version="1.1" width="1.5em" height="1.5em" class="sd-octicon sd-octicon-chevron-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.72 18.78a.75.75 0 0 1 0-1.06L14.44 12 8.72 6.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l6.25 6.25a.75.75 0 0 1 0 1.06l-6.25 6.25a.75.75 0 0 1-1.06 0Z"></path></svg></span></summary><div class="sd-summary-content sd-card-body docutils">
+<dl class="field-list simple">
+<dt class="field-odd">Repository<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://huggingface.co/nidl-neurospin/3dino-vit-l">nidl-neurospin/3dino-vit-l</a></p>
+</dd>
+<dt class="field-even">Estimator<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="modules/generated/nidl.estimators.ssl.DINOv2.html#nidl.estimators.ssl.DINOv2" title="nidl.estimators.ssl.DINOv2"><code class="xref py py-class docutils literal notranslate"><span class="pre">DINOv2</span></code></a></p>
+</dd>
+<dt class="field-odd">Encoder<span class="colon">:</span></dt>
+<dd class="field-odd"><p>3D ViT-L, 307M parameters, 1024-dimensional features</p>
+</dd>
+<dt class="field-even">Pretraining<span class="colon">:</span></dt>
+<dd class="field-even"><p>DINOv2 adapted to 3D (3DINO) on 98,815 3D medical images (70,434 MRI, 27,815 CT, 566 PET) of more than 10 organs, from 35 public datasets and one internal dataset</p>
+</dd>
+<dt class="field-odd">Expected input<span class="colon">:</span></dt>
+<dd class="field-odd"><p>3D medical image of any modality, resized to 112 x 112 x 112</p>
+</dd>
+<dt class="field-even">Preprocessing<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="modules/generated/nidl.transforms.volume.preprocessing.ThreeDINOPreprocessing.html#nidl.transforms.volume.preprocessing.ThreeDINOPreprocessing" title="nidl.transforms.volume.preprocessing.ThreeDINOPreprocessing"><code class="xref py py-class docutils literal notranslate"><span class="pre">ThreeDINOPreprocessing</span></code></a></p>
+</dd>
+<dt class="field-odd">Fidelity<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Features match the official code to float32 precision, preprocessing included, on the 3,984 OpenBHB images (same brain age MAE).</p>
+</dd>
+<dt class="field-even">License<span class="colon">:</span></dt>
+<dd class="field-even"><p>CC-BY-NC-ND 4.0 (non-commercial, no derivatives)</p>
+</dd>
+<dt class="field-odd">Paper<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://doi.org/10.1038/s41746-025-02035-w">Xu et al., A generalizable 3D framework and model for self-supervised learning in medical imaging, npj Digital Medicine 2025</a></p>
+</dd>
+<dt class="field-even">Original code<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://github.com/AICONSlab/3DINO">https://github.com/AICONSlab/3DINO</a></p>
+</dd>
+</dl>
+<div class="admonition important">
+<p class="admonition-title">Important</p>
+<p>The weights are gated: request access on
+<a class="reference external" href="https://huggingface.co/AICONSlab/3DINO-ViT">https://huggingface.co/AICONSlab/3DINO-ViT</a>, then authenticate with
+<code class="docutils literal notranslate"><span class="pre">huggingface-cli</span> <span class="pre">login</span></code>.</p>
+</div>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">nidl.estimators.ssl</span><span class="w"> </span><span class="kn">import</span> <span class="n">DINOv2</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">nidl.transforms</span><span class="w"> </span><span class="kn">import</span> <span class="n">Transform</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">DINOv2</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span><span class="s2">"nidl-neurospin/3dino-vit-l"</span><span class="p">)</span>
+<span class="c1"># Parameters for OpenBHB quasiraw images</span>
+<span class="n">preprocess</span> <span class="o">=</span> <span class="n">Transform</span><span class="o">.</span><span class="n">from_pretrained</span><span class="p">(</span>
+    <span class="s2">"nidl-neurospin/3dino-vit-l"</span><span class="p">,</span>
+    <span class="n">input_orientation</span><span class="o">=</span><span class="s2">"LAS"</span><span class="p">,</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</details></section>
+<section id="brain-age-on-openbhb">
+<h2><span class="section-number">10.3. </span>Brain age on OpenBHB<a class="headerlink" href="#brain-age-on-openbhb" title="Link to this heading">¶</a></h2>
+<p>To illustrate the use of these models, the age of the participants of
+<a class="reference internal" href="modules/generated/nidl.datasets.OpenBHB.html#nidl.datasets.OpenBHB" title="nidl.datasets.OpenBHB"><code class="xref py py-class docutils literal notranslate"><span class="pre">OpenBHB</span></code></a> is predicted from their frozen features.
+Here, models were pretrained on different data and with different
+preprocessings so this comparison is biased but offers a first idea of their
+performance.</p>
+<div class="table-wrapper docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Model</p></th>
+<th class="head"><p>OpenBHB modality</p></th>
+<th class="head"><p>MAE (years)</p></th>
+<th class="head"><p>R²</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><a class="reference internal" href="#pretrained-neuro-jepa-vit-l"><span class="std std-ref">Neuro-JEPA ViT-L</span></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">quasiraw</span></code></p></td>
+<td><p>3.00</p></td>
+<td><p>0.89</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pretrained-yaware-densenet121-bhb10k"><span class="std std-ref">y-Aware DenseNet-121</span></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">vbm</span></code></p></td>
+<td><p>3.08</p></td>
+<td><p>0.89</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pretrained-neuro-jepa-vit-b"><span class="std std-ref">Neuro-JEPA ViT-B</span></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">quasiraw</span></code></p></td>
+<td><p>3.17</p></td>
+<td><p>0.88</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pretrained-neuro-simclr-resnet18"><span class="std std-ref">Neuro-SimCLR ResNet-18</span></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">quasiraw</span></code></p></td>
+<td><p>4.39</p></td>
+<td><p>0.74</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pretrained-3dino-vit-l"><span class="std std-ref">3DINO ViT-L</span></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">quasiraw</span></code></p></td>
+<td><p>5.31</p></td>
+<td><p>0.65</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pretrained-brainiac-vit-b"><span class="std std-ref">BrainIAC ViT-B</span></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">quasiraw</span></code></p></td>
+<td><p>6.47</p></td>
+<td><p>0.47</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Ridge regression of age on frozen features, OpenBHB train split (3,227) to test split (757), computed with nidl 0.0.3.dev0 on 2026-12-28, see <a class="reference internal" href="auto_examples/plot_pretrained_openbhb.html#sphx-glr-auto-examples-plot-pretrained-openbhb-py"><span class="std std-ref">Brain age with pretrained models</span></a>.</p>
+<img alt="True and predicted ages of the OpenBHB test participants, for each pretrained model." src="_images/plot_pretrained_openbhb_age.png" />
+</section>
+<section id="add-a-model">
+<h2><span class="section-number">10.4. </span>Add a model<a class="headerlink" href="#add-a-model" title="Link to this heading">¶</a></h2>
+<p>A pretrained model is a folder, or a Hugging Face repository, holding a
+<code class="docutils literal notranslate"><span class="pre">config.yaml</span></code> file with the parameters given to the constructor of the
+estimator, a <code class="docutils literal notranslate"><span class="pre">model.safetensors</span></code> file with its weights and a
+<code class="docutils literal notranslate"><span class="pre">preprocessor_config.yaml</span></code> file describing its preprocessing. Both are
+<a class="reference external" href="https://hydra.cc">Hydra</a> configurations. See
+<a class="reference internal" href="modules/generated/nidl.estimators.BaseEstimator.html#nidl.estimators.BaseEstimator" title="nidl.estimators.BaseEstimator"><code class="xref py py-class docutils literal notranslate"><span class="pre">BaseEstimator</span></code></a> and <a class="reference internal" href="modules/estimators.html#module-nidl.utils.hub" title="nidl.utils.hub"><code class="xref py py-mod docutils literal notranslate"><span class="pre">nidl.utils.hub</span></code></a> for the
+details of the format. A local folder is loaded like a repository, with
+<code class="docutils literal notranslate"><span class="pre">SimCLR.from_pretrained(&quot;path/to/folder&quot;)</span></code>.</p>
+<p>For weights published elsewhere that cannot be redistributed, implement an
+<a class="reference internal" href="modules/generated/nidl.estimators.external.ExternalWeights.html#nidl.estimators.external.ExternalWeights" title="nidl.estimators.external.ExternalWeights"><code class="xref py py-class docutils literal notranslate"><span class="pre">ExternalWeights</span></code></a> converter.</p>
+</section>
+<section id="licenses-and-access">
+<h2><span class="section-number">10.5. </span>Licenses and access<a class="headerlink" href="#licenses-and-access" title="Link to this heading">¶</a></h2>
+<p>The weights keep the license of their authors, given above and in the model
+card of each repository: check it before using a model, in particular for
+commercial or clinical use. Weights that cannot be redistributed, such as the
+Neuro-JEPA ones, are downloaded from the repository of their authors, at the
+commit validated with nidl, and only renamed when loading. The nidl
+repositories then only hold their configuration, see
+<a class="reference internal" href="modules/generated/nidl.estimators.external.ExternalWeights.html#nidl.estimators.external.ExternalWeights" title="nidl.estimators.external.ExternalWeights"><code class="xref py py-class docutils literal notranslate"><span class="pre">ExternalWeights</span></code></a>.</p>
+</section>
 </section>
 
         </article>
@@ -500,8 +997,31 @@
         
       </footer>
     </div>
-    <aside class="toc-drawer no-toc">
+    <aside class="toc-drawer">
       
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">10. Pretrained Models</a><ul>
+<li><a class="reference internal" href="#quick-start">10.1. Quick start</a></li>
+<li><a class="reference internal" href="#available-models">10.2. Available models</a></li>
+<li><a class="reference internal" href="#brain-age-on-openbhb">10.3. Brain age on OpenBHB</a></li>
+<li><a class="reference internal" href="#add-a-model">10.4. Add a model</a></li>
+<li><a class="reference internal" href="#licenses-and-access">10.5. Licenses and access</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
       
       
     </aside>

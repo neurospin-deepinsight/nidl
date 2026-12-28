@@ -6,7 +6,7 @@
 
 Computation times
 =================
-**36:49.862** total execution time for 10 files **from all galleries**:
+**33:21.253** total execution time for 11 files **from all galleries**:
 
 .. container::
 
@@ -33,32 +33,35 @@ Computation times
      - Time
      - Mem (MB)
    * - :ref:`sphx_glr_auto_examples_plot_dcl_vs_simclr.py` (``../examples/plot_dcl_vs_simclr.py``)
-     - 16:43.130
-     - 1223.6
+     - 10:10.519
+     - 1258.1
    * - :ref:`sphx_glr_auto_examples_plot_metrics_callback.py` (``../examples/plot_metrics_callback.py``)
-     - 04:47.812
-     - 2387.3
+     - 06:31.645
+     - 2357.3
    * - :ref:`sphx_glr_auto_examples_plot_ijepa_medmnist.py` (``../examples/plot_ijepa_medmnist.py``)
-     - 03:48.274
-     - 799.6
+     - 05:05.143
+     - 663.3
    * - :ref:`sphx_glr_auto_examples_plot_yaware_openbhb.py` (``../examples/plot_yaware_openbhb.py``)
-     - 03:02.737
-     - 124.2
+     - 02:53.669
+     - 122.5
    * - :ref:`sphx_glr_auto_examples_plot_barlowtwins_openbhb.py` (``../examples/plot_barlowtwins_openbhb.py``)
-     - 02:59.379
-     - 125.3
+     - 02:47.264
+     - 123.1
    * - :ref:`sphx_glr_auto_examples_plot_model_probing.py` (``../examples/plot_model_probing.py``)
-     - 02:26.866
-     - 230.1
+     - 02:40.865
+     - 184.5
    * - :ref:`sphx_glr_auto_examples_plot_openbhb.py` (``../examples/plot_openbhb.py``)
-     - 01:39.917
-     - 1414.0
+     - 01:53.467
+     - 1415.1
    * - :ref:`sphx_glr_auto_examples_plot_openbhb_hydra.py` (``../examples/plot_openbhb_hydra.py``)
-     - 00:51.840
-     - 169.7
+     - 00:49.504
+     - 172.7
    * - :ref:`sphx_glr_auto_examples_plot_simclr_mnist.py` (``../examples/plot_simclr_mnist.py``)
-     - 00:29.907
-     - 137.5
+     - 00:29.176
+     - 135.5
    * - :ref:`sphx_glr_auto_examples_plot_comm_openmind.py` (``../examples/plot_comm_openmind.py``)
+     - 00:00.000
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_plot_pretrained_openbhb.py` (``../examples/plot_pretrained_openbhb.py``)
      - 00:00.000
      - 0.0
