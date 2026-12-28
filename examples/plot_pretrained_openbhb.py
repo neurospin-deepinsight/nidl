@@ -261,6 +261,10 @@ print(scores.round(3))
 # diagonal standing for a perfect prediction. Ridge regressions shrink their
 # predictions toward the mean age, so that young participants tend to be
 # predicted older and old ones younger.
+#
+# .. raw:: html
+#
+#    <details class="plot-code"><summary>Show the plotting code</summary>
 
 surface, ink, muted = "#fcfcfb", "#0b0b0b", "#52514e"
 blue, orange = "#2a78d6", "#eb6834"
@@ -280,14 +284,19 @@ plt.rcParams.update(
 y_test = next(iter(features.values()))["val"][1]
 ages = y_test[:, 0]
 age_range = (ages.min() - 2, ages.max() + 2)
+ncols = 3
+nrows = -(-len(model_configs) // ncols)  # ceil
 fig, axes = plt.subplots(
-    1,
-    len(model_configs),
-    figsize=(3.2 * len(model_configs), 3.6),
+    nrows,
+    ncols,
+    figsize=(4.2 * ncols, 4.4 * nrows),
     sharex=True,
     sharey=True,
+    squeeze=False,
 )
-for ax, name in zip(axes, model_configs, strict=True):
+for ax in axes.flat[len(model_configs) :]:
+    ax.set_visible(False)
+for ax, name in zip(axes.flat, model_configs, strict=False):
     ax.plot(age_range, age_range, color=muted, linewidth=1, linestyle="--")
     ax.scatter(
         ages,
@@ -298,7 +307,7 @@ for ax, name in zip(axes, model_configs, strict=True):
         edgecolors=surface,
         linewidths=0.3,
     )
-    ax.set_title(name, color=ink, fontsize=10)
+    ax.set_title(name, color=ink, fontsize=12)
     ax.text(
         0.04,
         0.96,
@@ -306,21 +315,32 @@ for ax, name in zip(axes, model_configs, strict=True):
         f"R² {scores.loc[name, 'R2']:.2f}",
         transform=ax.transAxes,
         va="top",
-        fontsize=9,
+        fontsize=11,
         color=ink,
     )
-    ax.set_xlabel("True age (years)")
     ax.set_xlim(age_range)
     ax.set_ylim(age_range)
     ax.set_aspect("equal")
     ax.grid(color="#e8e7e3", linewidth=0.5)
-axes[0].set_ylabel("Predicted age (years)")
+for ax in axes[-1]:
+    ax.set_xlabel("True age (years)")
+for ax in axes[:, 0]:
+    ax.set_ylabel("Predicted age (years)")
 fig.suptitle(
     "Brain age on the OpenBHB test set, ridge on frozen features",
     color=ink,
 )
-fig.tight_layout()
+fig.tight_layout(h_pad=2)
 plt.show()
+
+# %%
+# .. raw:: html
+#
+#    </details>
+#
+# .. image:: /images/plot_pretrained_openbhb_age.png
+#    :alt: True and predicted ages of the OpenBHB test participants, for each
+#          pretrained model.
 
 # %%
 # Main axes of variation of the features
@@ -328,32 +348,47 @@ plt.show()
 #
 # Without any label, how do the representations of the test images organize?
 # We project the standardized features on their first two principal
-# components, and color the participants by age (top) and sex (bottom). Sex
+# components, and color the participants by age (top) and sex (below). Sex
 # is also shown by the marker shape, so that it does not rely on color only.
 # The fraction of variance explained by each component is given on its axis.
+
+pcas = {}
+for name in model_configs:
+    X_test = StandardScaler().fit_transform(features[name]["val"][0])
+    pca = PCA(n_components=2, random_state=0)
+    pcas[name] = {
+        "components": pca.fit_transform(X_test),
+        "variance": pca.explained_variance_ratio_ * 100,
+    }
+
+# %%
+# .. raw:: html
+#
+#    <details class="plot-code"><summary>Show the plotting code</summary>
 
 age_colors = LinearSegmentedColormap.from_list(
     "age", ["#cde2fb", "#86b6ef", "#2a78d6", "#1c5cab", "#0d366b"]
 )
 is_female = y_test[:, 1].astype(bool)
+# Each row of models is shown twice: colored by age, then by sex.
 fig, axes = plt.subplots(
-    2,
-    len(model_configs),
-    figsize=(3.2 * len(model_configs), 6.8),
+    2 * nrows,
+    ncols,
+    figsize=(4.2 * ncols, 3.8 * 2 * nrows),
     squeeze=False,
     layout="constrained",
 )
-for column, name in enumerate(model_configs):
-    X_test = StandardScaler().fit_transform(features[name]["val"][0])
-    pca = PCA(n_components=2, random_state=0)
-    components = pca.fit_transform(X_test)
-    variance = pca.explained_variance_ratio_ * 100
-    age_ax, sex_ax = axes[:, column]
+for ax in axes.flat:
+    ax.set_visible(False)
+for index, name in enumerate(model_configs):
+    row, column = divmod(index, ncols)
+    age_ax, sex_ax = axes[2 * row, column], axes[2 * row + 1, column]
+    components, variance = pcas[name]["components"], pcas[name]["variance"]
     points = age_ax.scatter(
         *components.T,
         c=ages,
         cmap=age_colors,
-        s=10,
+        s=12,
         edgecolors=surface,
         linewidths=0.3,
     )
@@ -363,7 +398,7 @@ for column, name in enumerate(model_configs):
     ):
         sex_ax.scatter(
             *components[mask].T,
-            s=12,
+            s=14,
             color=color,
             marker=marker,
             alpha=0.6,
@@ -371,33 +406,29 @@ for column, name in enumerate(model_configs):
             linewidths=0.3,
             label=label,
         )
-    age_ax.set_title(name, color=ink, fontsize=10)
+    age_ax.set_title(name, color=ink, fontsize=12)
     for ax in (age_ax, sex_ax):
+        ax.set_visible(True)
         ax.set_xlabel(f"PC 1 ({variance[0]:.0f}%)")
         ax.set_ylabel(f"PC 2 ({variance[1]:.0f}%)")
         ax.set_xticks([])
         ax.set_yticks([])
-fig.colorbar(points, ax=axes[0, -1], label="Age (years)")
-fig.colorbar(points, ax=axes[1, -1]).remove()  # keeps the columns aligned
+fig.colorbar(points, ax=axes[0::2].ravel().tolist(), label="Age (years)")
 handles, labels = axes[1, 0].get_legend_handles_labels()
 fig.legend(handles, labels, loc="outside lower center", ncols=2, frameon=False)
 fig.suptitle("PCA of the frozen features of the test images", color=ink)
 plt.show()
 
 # %%
-# Results on the whole dataset
-# ----------------------------
+# .. raw:: html
 #
-# The figures obtained on the whole OpenBHB dataset, with one GPU:
-#
-# .. image:: /images/plot_pretrained_openbhb_age.png
-#    :alt: True and predicted ages of the OpenBHB test participants, for each
-#          pretrained model.
+#    </details>
 #
 # .. image:: /images/plot_pretrained_openbhb_pca.png
 #    :alt: First two principal components of the features of each model,
 #          colored by age and by sex.
-#
+
+# %%
 # Conclusion
 # ----------
 #

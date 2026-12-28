@@ -192,8 +192,10 @@ parameters given to its constructor, its encoder included (see
 The available models, their expected inputs and licenses are listed in
 :ref:`pretrained_models`.
 
-Configuration format
-~~~~~~~~~~~~~~~~~~~~
+Hub modules
+...........
+
+Pretrained estimators are loaded using :class:`~nidl.utils.hub.HubMixin`:
 
 .. automodule:: nidl.utils.hub
    :no-members:
