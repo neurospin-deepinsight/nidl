@@ -155,7 +155,7 @@ class BaseEstimator(HubMixin, pl.LightningModule):
     trainer
         the current lightning trainer.
     trainer_params
-        a dictionaray with the trainer parameters.
+        a dictionary with the trainer parameters.
 
     Notes
     -----
