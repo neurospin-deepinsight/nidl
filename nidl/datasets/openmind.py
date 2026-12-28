@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import csv
 import fnmatch
 import glob
 import gzip
@@ -337,7 +336,7 @@ class OpenMind(Dataset):
     References
     ----------
     .. [1] Wald et al., An OpenMind for 3D medical vision self-supervised
-           learning, arXiv 2025
+           learning, ICCV 2025
     """
 
     REPO_ID = "neurospin/openmind"
@@ -966,16 +965,15 @@ class OpenMind(Dataset):
                 f"Split file not found: {path}. Pass `split_file` to use "
                 f"another location."
             )
-        with open(path, newline="") as f:
-            reader = csv.DictReader(f)
-            columns = {"dataset_id", "participant_id"}
-            missing = columns - set(reader.fieldnames or ())
-            if missing:
-                raise ValueError(
-                    f"{path} must have the columns {sorted(columns)}, "
-                    f"missing {sorted(missing)}"
-                )
-            return {(r["dataset_id"], r["participant_id"]) for r in reader}
+        # Identifiers are read as strings, e.g. "0012" or "NA" as is.
+        split = pd.read_csv(path, dtype=str, keep_default_na=False)
+        columns = ["dataset_id", "participant_id"]
+        missing = sorted(set(columns) - set(split.columns))
+        if missing:
+            raise ValueError(
+                f"{path} must have the columns {columns}, missing {missing}"
+            )
+        return set(split[columns].itertuples(index=False, name=None))
 
     @staticmethod
     def _in_val(meta: dict, val_subjects: set) -> bool:

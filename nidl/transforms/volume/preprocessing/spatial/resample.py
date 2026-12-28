@@ -199,7 +199,8 @@ class Resample(VolumeTransform):
             assert num_components == 1
             return data
         else:  # 4d
-            if num_components == 1:
+            # SimpleITK < 2.6 drops the axis of a single component.
+            if data.ndim == 3:
                 data = data[np.newaxis]  # add channels dimension
             assert num_components == data.shape[0]
             return data

@@ -22,10 +22,12 @@ from typing import Any, Optional, Union
 import numpy as np
 import torch
 
+from ..utils.hub import HubMixin
+
 TypeTransformInput = Union[np.ndarray, torch.Tensor]
 
 
-class Transform(ABC):
+class Transform(HubMixin, ABC):
     """Abstract class for all nidl transformations.
 
     The general logic for any transformation when called is:
@@ -81,7 +83,33 @@ class Transform(ABC):
         Probability to apply the transformation.
         If float, it should be between 0 and 1 (included).
         If None (default), the transformation is always applied.
+
+    Notes
+    -----
+    .. rubric:: Pretrained preprocessing
+
+    The preprocessing expected by a pretrained estimator is described, in
+    the same local folder or Hugging Face repository, by a
+    ``preprocessor_config.yaml`` file holding the parameters given to the
+    constructor of the transform (see :mod:`nidl.utils.hub`).
+
+    :meth:`Transform.from_pretrained
+    <nidl.utils.hub.HubMixin.from_pretrained>` returns this transform,
+    whatever its class. The parameters that depend on the data, such as the
+    orientation of the volumes, are not in the file and must be given to it.
+
+    Examples
+    --------
+    >>> from nidl.transforms import Transform
+    >>> transform = Transform.from_pretrained(
+    ...     "nidl-neurospin/yaware-densenet121-bhb10k"
+    ... )
+    >>> type(transform).__name__
+    'ZNormalization'
     """
+
+    CONFIG_NAME = "preprocessor_config.yaml"
+    CONFIG_KEY = "transform"
 
     def __init__(self, p: Union[float, None] = None):
         self.p = self.parse_probability(p)
@@ -451,6 +479,7 @@ class VolumeTransform(Transform):
             )
         return data
 
+
 class DinoTransform(Transform):
     """
     Applies the two different sequences of transforms needed to compute
@@ -463,18 +492,18 @@ class DinoTransform(Transform):
     global_crops_transform : Callable
         Function that defines the transform used to compute
         ALL global crops from the input volume. See Examples.
-    
+
     local_crops_transform : Callable
         Function that defines the transform used to compute
         ALL local crops from the input volume. See Examples.
-    
+
     n_global_crops : int, default = 2
         Number of global crops to be derived from the input volume
-    
+
     n_local_crops : int, default = 8
         Number of local crops to be derived from the input volume
 
-        
+
     Examples
     --------
     >>> from torchvision.transforms import Compose
@@ -502,12 +531,13 @@ class DinoTransform(Transform):
     ...     n_local_crops = 2,
     ... )
 
-    
+
     References
     ----------
     .. [1] Caron, M., et al., "Emerging Properties in Self-Supervised Vision
         Transformers" ICCV, 2021. https://arxiv.org/abs/2104.14294
     """
+
     def __init__(
         self,
         global_crops_transform: Callable,
@@ -521,9 +551,11 @@ class DinoTransform(Transform):
         self.global_crops_transforms = []
         self.local_crops_transforms = []
         self.n_global_crops = self._parse_crops_count(
-            n_global_crops, "n_global_crops")
+            n_global_crops, "n_global_crops"
+        )
         self.n_local_crops = self._parse_crops_count(
-            n_local_crops, "n_local_crops")
+            n_local_crops, "n_local_crops"
+        )
 
         if callable(global_crops_transform):
             for _ in range(self.n_global_crops):
@@ -533,7 +565,7 @@ class DinoTransform(Transform):
                 "Unexpected global_crops_transform, got "
                 f"{type(global_crops_transform)} but expected a callable"
             )
-    
+
         if callable(local_crops_transform):
             for _ in range(self.n_local_crops):
                 self.local_crops_transforms.append(local_crops_transform)
@@ -542,7 +574,6 @@ class DinoTransform(Transform):
                 "Unexpected n_local_crops, got "
                 f"{type(local_crops_transform)} but expected a callable"
             )
-    
 
     def parse_data(self, data: Any):
         """Data are not parsed here."""
@@ -563,7 +594,8 @@ class DinoTransform(Transform):
         return crops_count
 
     def apply_transform(
-            self, data_parsed, **kwargs) -> list[TypeTransformInput]:
+        self, data_parsed, **kwargs
+    ) -> list[TypeTransformInput]:
         """
         Parameters
         ----------

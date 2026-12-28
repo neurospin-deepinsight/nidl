@@ -348,7 +348,7 @@ class BaseImageDataset(BaseDataset):
 
     def get_checksum(self, path):
         """Hashing file."""
-        with open(path) as of:
+        with open(path, "rb") as of:
             checksum = hashlib.sha1(of.read()).hexdigest()
         return checksum
 

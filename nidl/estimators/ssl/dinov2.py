@@ -204,6 +204,47 @@ class DINOv2(DINO):
     followed by `num_local_crops` local crops. The global crops must all have
     the same shape, divisible by the patch size.
 
+    .. rubric:: Pretrained Weights
+
+    The official 3DINO-ViT weights [2]_ are loaded with
+    :meth:`~nidl.utils.hub.HubMixin.from_pretrained`, for
+    :math:`112 \times 112 \times 112` inputs:
+
+    - `nidl-neurospin/3dino-vit-l
+      <https://huggingface.co/nidl-neurospin/3dino-vit-l>`_: a 3D ViT-L/16
+      with 1024-dimensional features, weights from `AICONSlab/3DINO-ViT
+      <https://huggingface.co/AICONSlab/3DINO-ViT>`_.
+
+    .. important::
+
+        **Registration required.** The weights are gated and under a
+        non-commercial license (CC-BY-NC-ND 4.0): you must first request
+        access on the model page of the authors (`AICONSlab/3DINO-ViT
+        <https://huggingface.co/AICONSlab/3DINO-ViT>`_), then authenticate
+        with ``huggingface-cli login``.
+
+    The nidl repository only holds the configuration: the weights of the
+    teacher are downloaded from the repository of the authors (see
+    :class:`~nidl.estimators.external.ThreeDINOWeights`) and loaded in both
+    the teacher and the student, with their DINO and iBOT heads.
+
+    The weights need their own preprocessing (see
+    :class:`~nidl.transforms.volume.preprocessing.ThreeDINOPreprocessing`),
+    published in the same repository and loaded with
+    :meth:`Transform.from_pretrained
+    <nidl.utils.hub.HubMixin.from_pretrained>`, given the orientation of
+    your volumes:
+
+    >>> from nidl.transforms import Transform
+    >>> repo_id = "nidl-neurospin/3dino-vit-l"
+    >>> model = DINOv2.from_pretrained(repo_id)
+    >>> preprocess = Transform.from_pretrained(
+    ...     repo_id, input_orientation="LAS"
+    ... )
+
+    Loading weights needs ``pip install nidl[hub]``. See
+    :ref:`pretrained_models` for all the available models.
+
     References
     ----------
     .. [1] Oquab, M., et al., "DINOv2: Learning Robust Visual Features
