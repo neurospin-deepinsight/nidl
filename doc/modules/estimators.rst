@@ -192,6 +192,13 @@ parameters given to its constructor, its encoder included (see
 The available models, their expected inputs and licenses are listed in
 :ref:`pretrained_models`.
 
+Configuration format
+~~~~~~~~~~~~~~~~~~~~
+
+.. automodule:: nidl.utils.hub
+   :no-members:
+   :no-inherited-members:
+
 .. currentmodule:: nidl.utils
 
 .. autosummary::

@@ -118,10 +118,9 @@ Key features
         :class-title: sd-text-primary
 
         Foundation models pretrained on large neuroimaging cohorts, loaded in
-        one line with their exact architecture and preprocessing:
-        BrainIAC, Neuro-JEPA, Neuro-SimCLR and y-Aware. Use them as frozen
-        feature extractors or fine-tune them, and share your own models on the
-        Hugging Face Hub.
+        one line with their exact architecture and preprocessing. Use them as 
+        frozen feature extractors or fine-tune them, and share your own models 
+        on the Hugging Face Hub.
 
         .. code-block:: python
 
