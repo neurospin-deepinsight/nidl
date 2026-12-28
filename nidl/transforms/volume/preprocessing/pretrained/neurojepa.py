@@ -22,9 +22,10 @@ class NeuroJEPAPreprocessing(VolumeTransform):
     r"""Preprocessing expected by the Neuro-JEPA weights.
 
     Neuro-JEPA was pretrained on brain MRI of several modalities prepared by
-    its authors as follows: N4 bias-field correction, affine (12-DOF)
-    registration to the MNI152 template at 1 mm and skull-stripping. The
-    OpenBHB quasi-raw images are prepared in a similar way.
+    its authors as follows: affine registration to the MNI152 template of
+    their modality (the T2-weighted one for FLAIR) at 1 mm with FSL, then
+    bias-field correction and skull-stripping with SynthStrip. The OpenBHB
+    quasi-raw images are prepared in a similar way.
 
     This transform turns such a volume into the input of the model, as the
     official code does:
